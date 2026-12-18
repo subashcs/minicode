@@ -2,20 +2,57 @@ package main
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"encoding/json"
 	"flag"
 	"fmt"
+	"io"
 	"log"
+	"net/http"
 	"os"
 	"os/exec"
 	"path"
 	"path/filepath"
 	"strings"
 
-	"github.com/anthropics/anthropic-sdk-go"
 	"github.com/invopop/jsonschema"
 )
+
+type OllamaMessage struct {
+	Role      string     `json:"role"` // "user", "assistant", "tool"
+	Content   string     `json:"content"`
+	ToolCalls []ToolCall `json:"tool_calls,omitempty"`
+}
+
+type ToolCall struct {
+	Function struct {
+		Name      string          `json:"name"`
+		Arguments json.RawMessage `json:"arguments"`
+	} `json:"function"`
+}
+
+type ToolSchema struct {
+	Type     string `json:"type"` // always "function"
+	Function struct {
+		Name        string         `json:"name"`
+		Description string         `json:"description"`
+		Parameters  map[string]any `json:"parameters"`
+	} `json:"function"`
+}
+
+type ChatRequest struct {
+	Model    string          `json:"model"`
+	Messages []OllamaMessage `json:"messages"`
+	Tools    []ToolSchema    `json:"tools,omitempty"`
+	Stream   bool            `json:"stream"`
+	Think    bool            `json:"think"`
+	Options  map[string]any  `json:"options,omitempty"`
+}
+
+type ChatResponse struct {
+	Message OllamaMessage `json:"message"`
+}
 
 func main() {
 	verbose := flag.Bool("verbose", false, "enable verbose logging")
@@ -31,9 +68,12 @@ func main() {
 		log.SetPrefix("")
 	}
 
-	client := anthropic.NewClient()
+	model := os.Getenv("OLLAMA_MODEL")
+	if model == "" {
+		model = "qwen3.5:4b"
+	}
 	if *verbose {
-		log.Println("Anthropic client initialized")
+		log.Printf("Using Ollama model: %s", model)
 	}
 
 	scanner := bufio.NewScanner(os.Stdin)
@@ -48,21 +88,24 @@ func main() {
 	if *verbose {
 		log.Printf("Initialized %d tools", len(tools))
 	}
-	agent := NewAgent(&client, getUserMessage, tools, *verbose)
+
+	agent := NewAgent(model, getUserMessage, tools, *verbose)
 	err := agent.Run(context.TODO())
 	if err != nil {
 		fmt.Printf("Error: %s\n", err.Error())
+		os.Exit(1)
 	}
 }
 
 func NewAgent(
-	client *anthropic.Client,
+	model string,
 	getUserMessage func() (string, bool),
 	tools []ToolDefinition,
 	verbose bool,
 ) *Agent {
 	return &Agent{
-		client:         client,
+		model:          model,
+		ollamaURL:      "http://localhost:11434/api/chat",
 		getUserMessage: getUserMessage,
 		tools:          tools,
 		verbose:        verbose,
@@ -70,19 +113,20 @@ func NewAgent(
 }
 
 type Agent struct {
-	client         *anthropic.Client
+	model          string
+	ollamaURL      string
 	getUserMessage func() (string, bool)
 	tools          []ToolDefinition
 	verbose        bool
 }
 
 func (a *Agent) Run(ctx context.Context) error {
-	conversation := []anthropic.MessageParam{}
+	conversation := []OllamaMessage{}
 
 	if a.verbose {
 		log.Println("Starting chat session with tools enabled")
 	}
-	fmt.Println("Chat with Claude (use 'ctrl-c' to quit)")
+	fmt.Println("Chat with Ollama (use 'ctrl-c' to quit)")
 
 	for {
 		fmt.Print("\u001b[94mYou\u001b[0m: ")
@@ -106,111 +150,85 @@ func (a *Agent) Run(ctx context.Context) error {
 			log.Printf("User input received: %q", userInput)
 		}
 
-		userMessage := anthropic.NewUserMessage(anthropic.NewTextBlock(userInput))
-		conversation = append(conversation, userMessage)
+		conversation = append(conversation, OllamaMessage{
+			Role:    "user",
+			Content: userInput,
+		})
 
-		if a.verbose {
-			log.Printf("Sending message to Claude, conversation length: %d", len(conversation))
-		}
-
-		message, err := a.runInference(ctx, conversation)
-		if err != nil {
-			if a.verbose {
-				log.Printf("Error during inference: %v", err)
-			}
-			return err
-		}
-		conversation = append(conversation, message.ToParam())
-
-		// Keep processing until Claude stops using tools
+		// Keep processing until the model stops using tools
 		for {
-			// Collect all tool uses and their results
-			var toolResults []anthropic.ContentBlockParamUnion
-			var hasToolUse bool
-
 			if a.verbose {
-				log.Printf("Processing %d content blocks from Claude", len(message.Content))
+				log.Printf("Sending message to Ollama, conversation length: %d", len(conversation))
 			}
 
-			for _, content := range message.Content {
-				switch content.Type {
-				case "text":
-					fmt.Printf("\u001b[93mClaude\u001b[0m: %s\n", content.Text)
-				case "tool_use":
-					hasToolUse = true
-					toolUse := content.AsToolUse()
-					if a.verbose {
-						log.Printf("Tool use detected: %s with input: %s", toolUse.Name, string(toolUse.Input))
-					}
-					fmt.Printf("\u001b[96mtool\u001b[0m: %s(%s)\n", toolUse.Name, string(toolUse.Input))
-
-					// Find and execute the tool
-					var toolResult string
-					var toolError error
-					var toolFound bool
-					for _, tool := range a.tools {
-						if tool.Name == toolUse.Name {
-							if a.verbose {
-								log.Printf("Executing tool: %s", tool.Name)
-							}
-							toolResult, toolError = tool.Function(toolUse.Input)
-							fmt.Printf("\u001b[92mresult\u001b[0m: %s\n", toolResult)
-							if toolError != nil {
-								fmt.Printf("\u001b[91merror\u001b[0m: %s\n", toolError.Error())
-							}
-							if a.verbose {
-								if toolError != nil {
-									log.Printf("Tool execution failed: %v", toolError)
-								} else {
-									log.Printf("Tool execution successful, result length: %d chars", len(toolResult))
-								}
-							}
-							toolFound = true
-							break
-						}
-					}
-
-					if !toolFound {
-						toolError = fmt.Errorf("tool '%s' not found", toolUse.Name)
-						fmt.Printf("\u001b[91merror\u001b[0m: %s\n", toolError.Error())
-					}
-
-					// Add tool result to collection
-					if toolError != nil {
-						toolResults = append(toolResults, anthropic.NewToolResultBlock(toolUse.ID, toolError.Error(), true))
-					} else {
-						toolResults = append(toolResults, anthropic.NewToolResultBlock(toolUse.ID, toolResult, false))
-					}
-				}
-			}
-
-			// If there were no tool uses, we're done
-			if !hasToolUse {
-				break
-			}
-
-			// Send all tool results back and get Claude's response
-			if a.verbose {
-				log.Printf("Sending %d tool results back to Claude", len(toolResults))
-			}
-			toolResultMessage := anthropic.NewUserMessage(toolResults...)
-			conversation = append(conversation, toolResultMessage)
-
-			// Get Claude's response after tool execution
-			message, err = a.runInference(ctx, conversation)
+			message, err := a.runInference(ctx, conversation)
 			if err != nil {
 				if a.verbose {
-					log.Printf("Error during followup inference: %v", err)
+					log.Printf("Error during inference: %v", err)
 				}
 				return err
 			}
-			conversation = append(conversation, message.ToParam())
+			conversation = append(conversation, message)
 
-			if a.verbose {
-				log.Printf("Received followup response with %d content blocks", len(message.Content))
+			if message.Content != "" {
+				fmt.Printf("\u001b[93mAssistant\u001b[0m: %s\n", message.Content)
 			}
 
-			// Continue loop to process the new message
+			// If there were no tool calls, we're done
+			if len(message.ToolCalls) == 0 {
+				break
+			}
+
+			if a.verbose {
+				log.Printf("Processing %d tool calls from Ollama", len(message.ToolCalls))
+			}
+
+			for _, call := range message.ToolCalls {
+				if a.verbose {
+					log.Printf("Tool use detected: %s with input: %s", call.Function.Name, string(call.Function.Arguments))
+				}
+				fmt.Printf("\u001b[96mtool\u001b[0m: %s(%s)\n", call.Function.Name, string(call.Function.Arguments))
+
+				var toolResult string
+				var toolError error
+				var toolFound bool
+				for _, tool := range a.tools {
+					if tool.Name == call.Function.Name {
+						if a.verbose {
+							log.Printf("Executing tool: %s", tool.Name)
+						}
+						toolResult, toolError = tool.Function(call.Function.Arguments)
+						fmt.Printf("\u001b[92mresult\u001b[0m: %s\n", toolResult)
+						if toolError != nil {
+							fmt.Printf("\u001b[91merror\u001b[0m: %s\n", toolError.Error())
+						}
+						if a.verbose {
+							if toolError != nil {
+								log.Printf("Tool execution failed: %v", toolError)
+							} else {
+								log.Printf("Tool execution successful, result length: %d chars", len(toolResult))
+							}
+						}
+						toolFound = true
+						break
+					}
+				}
+
+				if !toolFound {
+					toolError = fmt.Errorf("tool '%s' not found", call.Function.Name)
+					fmt.Printf("\u001b[91merror\u001b[0m: %s\n", toolError.Error())
+				}
+
+				content := toolResult
+				if toolError != nil {
+					content = toolError.Error()
+				}
+
+				conversation = append(conversation, OllamaMessage{
+					Role:    "tool",
+					Content: content,
+				})
+			}
 		}
 	}
 
@@ -220,44 +238,73 @@ func (a *Agent) Run(ctx context.Context) error {
 	return nil
 }
 
-func (a *Agent) runInference(ctx context.Context, conversation []anthropic.MessageParam) (*anthropic.Message, error) {
-	anthropicTools := []anthropic.ToolUnionParam{}
+func (a *Agent) runInference(ctx context.Context, conversation []OllamaMessage) (OllamaMessage, error) {
+	ollamaTools := make([]ToolSchema, 0, len(a.tools))
 	for _, tool := range a.tools {
-		anthropicTools = append(anthropicTools, anthropic.ToolUnionParam{
-			OfTool: &anthropic.ToolParam{
-				Name:        tool.Name,
-				Description: anthropic.String(tool.Description),
-				InputSchema: tool.InputSchema,
-			},
-		})
+		var schema ToolSchema
+		schema.Type = "function"
+		schema.Function.Name = tool.Name
+		schema.Function.Description = tool.Description
+		schema.Function.Parameters = tool.InputSchema
+		ollamaTools = append(ollamaTools, schema)
 	}
 
 	if a.verbose {
-		log.Printf("Making API call to Claude with model: %s and %d tools", anthropic.ModelClaudeOpus4_6, len(anthropicTools))
+		log.Printf("Making API call to Ollama with model: %s and %d tools", a.model, len(ollamaTools))
 	}
 
-	message, err := a.client.Messages.New(ctx, anthropic.MessageNewParams{
-		Model:     anthropic.ModelClaudeOpus4_6,
-		MaxTokens: int64(1024),
-		Messages:  conversation,
-		Tools:     anthropicTools,
-	})
+	reqBody := ChatRequest{
+		Model:    a.model,
+		Messages: conversation,
+		Tools:    ollamaTools,
+		Stream:   false,
+		Think:    false,
+		Options: map[string]any{
+			"temperature": 0,
+		},
+	}
 
-	if a.verbose {
-		if err != nil {
+	bodyBytes, err := json.Marshal(reqBody)
+	if err != nil {
+		return OllamaMessage{}, fmt.Errorf("marshal request error: %w", err)
+	}
+
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, a.ollamaURL, bytes.NewReader(bodyBytes))
+	if err != nil {
+		return OllamaMessage{}, fmt.Errorf("create request error: %w", err)
+	}
+	req.Header.Set("Content-Type", "application/json")
+
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		if a.verbose {
 			log.Printf("API call failed: %v", err)
-		} else {
-			log.Printf("API call successful, response received")
 		}
+		return OllamaMessage{}, fmt.Errorf("ollama request failed: %w", err)
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode != http.StatusOK {
+		b, _ := io.ReadAll(resp.Body)
+		return OllamaMessage{}, fmt.Errorf("ollama returned %d: %s", resp.StatusCode, strings.TrimSpace(string(b)))
 	}
 
-	return message, err
+	var chatResp ChatResponse
+	if err := json.NewDecoder(resp.Body).Decode(&chatResp); err != nil {
+		return OllamaMessage{}, fmt.Errorf("decode response error: %w", err)
+	}
+
+	if a.verbose {
+		log.Printf("API call successful, response received")
+	}
+
+	return chatResp.Message, nil
 }
 
 type ToolDefinition struct {
-	Name        string                         `json:"name"`
-	Description string                         `json:"description"`
-	InputSchema anthropic.ToolInputSchemaParam `json:"input_schema"`
+	Name        string         `json:"name"`
+	Description string         `json:"description"`
+	InputSchema map[string]any `json:"input_schema"`
 	Function    func(input json.RawMessage) (string, error)
 }
 
@@ -324,7 +371,7 @@ func ReadFile(input json.RawMessage) (string, error) {
 	readFileInput := ReadFileInput{}
 	err := json.Unmarshal(input, &readFileInput)
 	if err != nil {
-		panic(err)
+		return "", err
 	}
 
 	log.Printf("Reading file: %s", readFileInput.Path)
@@ -341,7 +388,7 @@ func ListFiles(input json.RawMessage) (string, error) {
 	listFilesInput := ListFilesInput{}
 	err := json.Unmarshal(input, &listFilesInput)
 	if err != nil {
-		panic(err)
+		return "", err
 	}
 
 	dir := "."
@@ -485,7 +532,7 @@ func createNewFile(filePath, content string) (string, error) {
 	return fmt.Sprintf("Successfully created file %s", filePath), nil
 }
 
-func GenerateSchema[T any]() anthropic.ToolInputSchemaParam {
+func GenerateSchema[T any]() map[string]any {
 	reflector := jsonschema.Reflector{
 		AllowAdditionalProperties: false,
 		DoNotReference:            true,
@@ -494,7 +541,15 @@ func GenerateSchema[T any]() anthropic.ToolInputSchemaParam {
 
 	schema := reflector.Reflect(v)
 
-	return anthropic.ToolInputSchemaParam{
-		Properties: schema.Properties,
+	b, err := json.Marshal(schema)
+	if err != nil {
+		panic(err)
 	}
+
+	var result map[string]any
+	if err := json.Unmarshal(b, &result); err != nil {
+		panic(err)
+	}
+
+	return result
 }

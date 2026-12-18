@@ -7,24 +7,28 @@ This project uses [devenv](https://devenv.sh/) for reproducible development envi
 - `devenv shell` - Enter the development shell
 - `devenv test` - Run tests (currently runs git version check)
 - `go build` - Build Go project
-- `go run main.go` - Run the chat application
 - `go test ./...` - Run all Go tests
 - `go test <package>` - Run tests for specific package
 - `go mod tidy` - Download dependencies
 - `hello` - Custom script that greets from the development environment
 
 ### Application Commands
-- `go run chat.go` - Simple chat interface with Claude
-- `go run read.go` - Chat with file reading capabilities
-- `go run list_files.go` - Chat with file listing and reading capabilities
-- `go run bash_tool.go` - Chat with file operations and bash command execution
-- `go run edit_tool.go` - Chat with full file operations (read, list, edit, bash)
+`src/main.go` is the full agent. The step-by-step workshop programs live in `learn/`. Run them from the project root.
+- `go run src/main.go` - Full agent with all tools (read, list, bash, edit, code search)
+- `make build` - Build `bin/agent` and every `learn/` program into `bin/`
+- `go run learn/chat.go` - Simple chat interface with Claude
+- `go run learn/read.go` - Chat with file reading capabilities
+- `go run learn/list_files.go` - Chat with file listing and reading capabilities
+- `go run learn/bash_tool.go` - Chat with file operations and bash command execution
+- `go run learn/edit_tool.go` - Chat with full file operations (read, list, edit, bash)
+- `go run learn/code_search_tool.go` - Adds ripgrep code search
+- `go run learn/web_search.go` - Web search example
 
 ### Verbose Logging
 All Go applications support a `--verbose` flag for detailed execution logging:
-- `go run chat.go --verbose` - Enable verbose logging for debugging
-- `go run read.go --verbose` - See detailed tool execution and API calls
-- `go run edit_tool.go --verbose` - Debug file operations and tool usage
+- `go run learn/chat.go --verbose` - Enable verbose logging for debugging
+- `go run learn/read.go --verbose` - See detailed tool execution and API calls
+- `go run learn/edit_tool.go --verbose` - Debug file operations and tool usage
 
 ## Architecture
 - **Environment**: Nix-based development environment using devenv
@@ -42,7 +46,7 @@ All Go applications support a `--verbose` flag for detailed execution logging:
 When debugging issues with the chat applications, use the `--verbose` flag to get detailed execution logs:
 
 ```bash
-go run edit_tool.go --verbose
+go run learn/edit_tool.go --verbose
 ```
 
 **What verbose logging shows:**

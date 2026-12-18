@@ -23,7 +23,6 @@
     '';
   };
   languages.rust.enable = true;
-  languages.dotnet.enable = true;
   languages.typescript.enable = true;
 
   # https://devenv.sh/processes/
@@ -46,7 +45,6 @@
     node --version
     tsc --version
     rustc --version
-    dotnet --version
     rg --version
   '';
 
@@ -64,7 +62,6 @@
     python --version
     node --version
     rustc --version
-    dotnet --version
     rg --version
   '';
 

@@ -9,6 +9,7 @@ devenv.local.nix
 .pre-commit-config.yaml
 
 # Go binaries
+bin/
 bash_tool
 chat
 chat_verbose
@@ -17,5 +18,5 @@ list_files
 read
 read_verbose
 
-# demo files
-fizzbuzz.js
+# demo files generated at the project root during the workshop
+/fizzbuzz.js

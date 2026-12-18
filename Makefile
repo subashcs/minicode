@@ -1,39 +1,53 @@
-.PHONY: build fmt check clean all
+.PHONY: build fmt check run clean all
 
-# Go binaries to build
-BINARIES := bash_tool chat edit_tool list_files read
+# src/main.go is the full agent with every tool.
+# Its binary is called "agent".
+MAIN_SRC := src/main.go
+MAIN_BIN := agent
 
-# Build all binaries
+# The workshop steps live in learn/. Each one is its own `package main`,
+# so they are built one file at a time.
+LEARN_DIR := learn
+STEPS := chat read list_files bash_tool edit_tool code_search_tool web_search
+
+BIN_DIR := bin
+
+# Build the main agent and every workshop step into bin/
 build:
-	@echo "Building binaries..."
-	go build -o bash_tool bash_tool.go
-	go build -o chat chat.go
-	go build -o edit_tool edit_tool.go
-	go build -o list_files list_files.go
-	go build -o read read.go
+	@echo "Building binaries into $(BIN_DIR)/..."
+	@mkdir -p $(BIN_DIR)
+	@echo "  $(MAIN_BIN)"
+	@go build -o $(BIN_DIR)/$(MAIN_BIN) $(MAIN_SRC)
+	@for step in $(STEPS); do \
+		echo "  $$step"; \
+		go build -o $(BIN_DIR)/$$step $(LEARN_DIR)/$$step.go || exit 1; \
+	done
 
 # Format all Go files
 fmt:
 	@echo "Formatting Go files..."
 	go fmt ./...
 
-# Check (lint and vet) all Go files
+# Check (vet) every file, then tidy go.mod
 check:
 	@echo "Running go vet on individual files..."
-	go vet bash_tool.go
-	go vet chat.go
-	go vet edit_tool.go
-	go vet list_files.go
-	go vet read.go
+	@go vet $(MAIN_SRC)
+	@for step in $(STEPS); do \
+		go vet $(LEARN_DIR)/$$step.go || exit 1; \
+	done
 	@echo "Running go mod tidy..."
 	go mod tidy
 
-# Clean built binaries
+# Run the main agent (needs Ollama running: `ollama serve`)
+run:
+	go run $(MAIN_SRC)
+
+# Remove built binaries
 clean:
 	@echo "Cleaning binaries..."
-	rm -f $(BINARIES)
+	rm -rf $(BIN_DIR)
 
-# Build everything and run checks
+# Format, check and build everything
 all: fmt check build
 
 # Default target
