@@ -7,15 +7,15 @@ This project uses [devenv](https://devenv.sh/) for reproducible development envi
 - `devenv shell` - Enter the development shell
 - `devenv test` - Run tests (currently runs git version check)
 - `go build` - Build Go project
-- `go test ./src/...` - Run the agent's tests
+- `go test ./cmd/... ./internal/...` - Run the agent's tests
 - `go test <package>` - Run tests for specific package
 - `go mod tidy` - Download dependencies
 - `hello` - Custom script that greets from the development environment
 
 ### Application Commands
-`src/` is the full agent: `main.go` wires it together, and `src/internal/` holds the `ollama` client, the `tools` (with the shell guard) and the `agent` loop. The step-by-step workshop programs live in `learn/`. Run them from the project root.
-- `go run ./src` - Full agent with all tools (read, list, bash, edit, code search, web search)
-- `make build` - Build `bin/agent` and every `learn/` program into `bin/`
+`cmd/minicode` is the full agent CLI: `main.go` wires it together, and `internal/` holds the `ollama` client, the `tools` (with the shell guard) and the `agent` loop. The step-by-step workshop programs live in `learn/`. Run them from the project root.
+- `go run ./cmd/minicode` - Full agent with all tools (read, list, bash, edit, code search, web search)
+- `make build` - Build `bin/minicode` and every `learn/` program into `bin/`
 - `go run learn/chat.go` - Simple chat interface with Claude
 - `go run learn/read.go` - Chat with file reading capabilities
 - `go run learn/list_files.go` - Chat with file listing and reading capabilities
@@ -38,14 +38,14 @@ All Go applications support a `--verbose` flag for detailed execution logging:
 - **Structure**: Chat application with terminal interface to Claude via Anthropic API
 
 ## Coding Rules for AI Agents
-The full rules live in `.cursor/rules/` and follow [Practical Go](https://dave.cheney.net/practical-go/presentations/qcon-china.html). Agents that do not read that folder should still follow this summary for anything under `src/`:
-- Names: clarity over brevity, never name a variable for its type, document every exported symbol.
-- Packages: few and named for what they provide (never `util` or `common`), small `main`, code under `src/internal/`, no mutable package-level state, return early, make the zero value useful.
-- APIs: hard to misuse, no `nil` arguments, accept narrow interfaces, `ctx` first.
-- Errors: handle once (never log and return), wrap with `%w`, use `errors.Is`/`errors.As`, never compare error strings.
-- Concurrency: stay sequential unless needed, never start a goroutine without a way to stop it, leave concurrency to the caller.
+Go code in `cmd/` and `internal/` follows [Practical Go](https://dave.cheney.net/practical-go/presentations/qcon-china.html). Full summary: `.cursor/rules/go-practical.mdc`; project conventions: `.cursor/rules/minicode-conventions.mdc`. The short version:
+- **Names/comments:** clarity over brevity, no type in the name, document exported symbols, rewrite bad code instead of commenting it.
+- **Packages:** few, named for what they provide (never `util`/`common`), tiny `main`, no mutable globals, return early, useful zero values.
+- **APIs:** hard to misuse, no `nil` arguments, accept narrow interfaces.
+- **Errors:** handle once (never log and return), add context with `%w`.
+- **Concurrency:** avoid goroutines unless needed; never start one without a way to stop it.
 - `learn/` programs stay single-file and self-contained.
-- Before finishing: `gofmt -l src`, `go vet ./src/...`, `go test ./src/...`, `make build`.
+- Before finishing: `gofmt -l cmd internal`, `go vet ./cmd/... ./internal/...`, `go test ./cmd/... ./internal/...`, `make build`.
 
 ## Code Style Guidelines
 - Follow Nix conventions for devenv.nix configuration

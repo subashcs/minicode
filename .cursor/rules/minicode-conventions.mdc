@@ -5,27 +5,19 @@ alwaysApply: true
 
 # Minicode conventions
 
-- Minicode is a minimalist coding agent for local LLMs (Ollama). Keep it small. Don't add a dependency when the standard library does the job. The only third-party dependency in `src/` is `mvdan.cc/sh`.
-- `src/` is the shipped agent and follows the Go rules in this folder. `learn/` is a set of single-file workshop programs: keep each one self-contained and simple, and do not refactor them into packages or make them import `src/internal`.
+- Minicode is a minimalist coding agent for local LLMs (Ollama). Keep it small; prefer the standard library. The only third-party dependency in the agent is `mvdan.cc/sh`.
+- `cmd/` and `internal/` are the shipped agent and follow `go-practical.mdc`. `learn/` programs are single-file workshop steps: keep each self-contained and simple, and do not make them import `internal/`.
+- Tools: return `error` for mistakes the model can fix (the message says what to change); return normal text for outcomes it should read, not retry (denied, blocked, non-zero exit). Anything that writes files or runs commands goes through `Approver` or the guard. Cap what is sent to the model.
 - Update `README.md` and `AGENT.md` when behaviour, flags, env vars or layout change.
 
 # Verify before finishing
 
-1. `gofmt -l src` prints nothing
-2. `go vet ./src/...`
-3. `go test ./src/...` (add `-race` if goroutines or shared state changed)
-4. `make build` still builds `bin/agent` and every `learn/` step
+`gofmt -l cmd internal` (empty), `go vet ./cmd/... ./internal/...`, `go test ./cmd/... ./internal/...` (add `-race` for goroutine or shared-state changes), `make build`.
 
-# Red flags: stop and fix if you are about to write any of these
+# Red flags: stop and fix
 
-- A package named `util`, `common`, `helpers` or `base`
-- A mutable package-level variable (callback, client, counter, flag)
-- Logging an error and also returning it
-- `_ = err`, an empty `if err != nil {}`, or comparing `err.Error()` to a string
-- A goroutine with no `ctx` or channel that ends it
-- Business logic in `main.go`
-- A function with three or more parameters of the same type
-- A tool that can write files or run commands without going through `Approver` or the guard
-- A tool result sent to the model without a size cap
-- Code comments that restate the next line, or commented-out code
-- A new behaviour with no test
+- Package named `util`/`common`/`helpers`/`base`; mutable package-level variable
+- Logging an error and also returning it; `_ = err`; comparing `err.Error()` to a string
+- Goroutine with no way to stop it; business logic in `main.go`
+- Tool that writes or executes without approval; tool result sent uncapped
+- Bare `TODO`, commented-out code, or new behaviour without a test

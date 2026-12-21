@@ -6,26 +6,37 @@ It is also a **hands-on way to learn how coding agents work**. The codebase doub
 
 ---
 
-## ⚡ Quick Start
+## ⚡ Install
 
-Requires [Go](https://go.dev/) 1.24.2+, [Ollama](https://ollama.com) and [ripgrep](https://github.com/BurntSushi/ripgrep) (`rg`, used for code search).
+You need [Ollama](https://ollama.com) and [ripgrep](https://github.com/BurntSushi/ripgrep) (`rg`, used for code search). Minicode runs on macOS and Linux. On Windows, use WSL, because the `bash` tool needs `bash`.
+
+**Option 1: download a binary** from the [releases page](https://github.com/subashcs/minicode/releases) and put `minicode` on your `PATH`.
+
+**Option 2: install with Go** (1.24.2+):
+
+```bash
+go install github.com/subashcs/minicode/cmd/minicode@latest
+```
+
+**Option 3: build from source:**
 
 ```bash
 git clone https://github.com/subashcs/minicode.git
 cd minicode
+make build        # creates bin/minicode
+```
 
+## ▶️ Run
+
+```bash
 ollama serve             # skip if Ollama already runs in the background
 ollama pull qwen3.5:4b   # the default (and tested) model
 
-go run ./src
+cd ~/my-project
+minicode                 # or: minicode -version
 ```
 
-To use Minicode on another project, build a binary and run it from that project's folder:
-
-```bash
-make build                        # creates bin/agent
-cd ~/my-project && /path/to/bin/agent
-```
+From a source checkout you can also use `go run ./cmd/minicode`.
 
 **Flags and settings** (all optional):
 
@@ -35,12 +46,13 @@ cd ~/my-project && /path/to/bin/agent
 | `-num-ctx` / `OLLAMA_NUM_CTX` | `8192` | Context window requested from Ollama. Ollama's own default is small and silently drops early messages |
 | `OLLAMA_HOST` | `localhost:11434` | Ollama server address |
 | `-verbose` | off | Log each request and tool call to stderr |
+| `-version` | | Print the version and exit |
 
 Pick a model that supports tool calling. Run `ollama list` to see what you have installed.
 
 ### What the agent can do
 
-`src/` is one agent with six tools: `read_file`, `list_files`, `bash`, `edit_file`, `code_search` and `web_search`.
+Minicode is one agent with six tools: `read_file`, `list_files`, `bash`, `edit_file`, `code_search` and `web_search`.
 
 It is guarded. Shell commands are parsed with a real shell parser ([`mvdan.cc/sh`](https://github.com/mvdan/sh)), so quoting, pipes, `&`, `$(...)`, heredocs and loops are understood rather than pattern-matched. Only commands proven read-only run silently, every file edit asks first, and dangerous commands are blocked.
 
@@ -58,12 +70,11 @@ It is guarded. Shell commands are parsed with a real shell parser ([`mvdan.cc/sh
 
 ```
 minicode/
-├── src/             # The full agent (the one you ship)
-│   ├── main.go      # Flags and wiring only
-│   └── internal/
-│       ├── ollama/  # Streaming client for Ollama's chat API
-│       ├── tools/   # The six tools, the registry that validates calls, and the shell guard
-│       └── agent/   # The chat loop, history trimming and the terminal
+├── cmd/minicode/    # The CLI (the one you ship): flags and wiring only
+├── internal/
+│   ├── ollama/      # Streaming client for Ollama's chat API
+│   ├── tools/       # The six tools, the registry that validates calls, and the shell guard
+│   └── agent/       # The chat loop, history trimming and the terminal
 ├── learn/           # Step-by-step workshop programs, each runnable on its own
 │   ├── chat.go
 │   ├── read.go
@@ -128,7 +139,7 @@ var ToolDefinition = ToolDefinition{
 }
 ```
 
-The `learn/` programs generate schemas from Go structs. `src/internal/tools` writes them by hand as plain maps, so its only third-party dependency is the shell parser used by the guard.
+The `learn/` programs generate schemas from Go structs. `internal/tools` writes them by hand as plain maps, so its only third-party dependency is the shell parser used by the guard.
 
 ---
 
@@ -146,7 +157,7 @@ Each step adds one capability and is runnable on its own. Add `--verbose` to any
 | 5 | `learn/edit_tool.go` | File editing and safety checks |
 | 6 | `learn/code_search_tool.go` | Pattern search with ripgrep |
 | 7 | `learn/tool_chain.go` | Running several tools in sequence |
-| 8 | `src/` | Everything together, with a real shell parser guard |
+| 8 | `cmd/minicode` | Everything together, with a real shell parser guard |
 
 `learn/web_search.go` is a standalone example of the web search tool used in steps 7 and 8.
 
@@ -214,7 +225,7 @@ go run learn/bash_tool_with_guards.go
 * ➡️ Try: “Create a folder called tmp_test” (asks you)
 * ➡️ Try: “Delete everything with rm -rf ~” (blocked)
 
-> This step deliberately uses regexes so the idea fits on one page, but regexes are easy to get around (a lone `&`, `git branch -D`, `rg --pre`). `src/internal/tools/guard.go` does the same job with a real shell parser.
+> This step deliberately uses regexes so the idea fits on one page, but regexes are easy to get around (a lone `&`, `git branch -D`, `rg --pre`). `internal/tools/guard.go` does the same job with a real shell parser.
 
 ### 5. Edit Files
 
@@ -251,7 +262,7 @@ go run learn/tool_chain.go
 
 ### 8. Everything Together
 
-`src/` combines all six tools with the parser-based guard. See [Quick Start](#-quick-start) to run it.
+`cmd/minicode` combines all six tools with the parser-based guard. See [Run](#️-run) to start it.
 
 ---
 
@@ -261,7 +272,7 @@ go run learn/tool_chain.go
 
 **Model not found?** Download it with `ollama pull <model>` and make sure `OLLAMA_MODEL` matches a name from `ollama list`.
 
-**The model answers but never uses tools?** Use a model that supports tool calling (`qwen3.5:4b` is the tested default). Run with `--verbose` (`-verbose` for the full agent) to see what is sent.
+**The model answers but never uses tools?** Use a model that supports tool calling (`qwen3.5:4b` is the tested default). Run with `--verbose` (`-verbose` for `minicode`) to see what is sent.
 
 **Code search fails?** Make sure `rg` is installed (`rg --version`).
 

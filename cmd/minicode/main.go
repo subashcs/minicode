@@ -7,12 +7,13 @@
 //
 // Run it from the directory you want it to work in:
 //
-//	go run ./src
-//	go run ./src -model gemma3:4b -verbose
+//	minicode
+//	minicode -model gemma3:4b -verbose
+//	minicode -version
 //
-// Or build a binary and run it from any project folder:
+// To run from a source checkout instead:
 //
-//	make build && cd ~/my-project && /path/to/bin/agent
+//	go run ./cmd/minicode
 package main
 
 import (
@@ -21,7 +22,9 @@ import (
 	"fmt"
 	"log/slog"
 	"os"
+	"os/exec"
 	"os/signal"
+	"runtime/debug"
 	"strconv"
 
 	"github.com/subashcs/minicode/internal/agent"
@@ -34,6 +37,10 @@ const (
 	defaultNumCtx = 8192 // Ollama's own default is small and silently drops early messages
 )
 
+// version is set at release time with -ldflags "-X main.version=v1.2.3".
+// Builds made with `go install` or `go build` fall back to the module version.
+var version = "dev"
+
 func main() {
 	if err := run(); err != nil {
 		fmt.Fprintln(os.Stderr, "minicode:", err)
@@ -45,7 +52,13 @@ func run() error {
 	model := flag.String("model", "", "Ollama model to use (default: $OLLAMA_MODEL or "+defaultModel+")")
 	numCtx := flag.Int("num-ctx", 0, "context window to request from Ollama (default: $OLLAMA_NUM_CTX or "+strconv.Itoa(defaultNumCtx)+")")
 	verbose := flag.Bool("verbose", false, "log requests and tool calls to stderr")
+	showVersion := flag.Bool("version", false, "print the version and exit")
 	flag.Parse()
+
+	if *showVersion {
+		fmt.Println("minicode", buildVersion())
+		return nil
+	}
 
 	client := &ollama.Client{
 		Host:   ollama.NormalizeHost(os.Getenv("OLLAMA_HOST")),
@@ -67,6 +80,7 @@ func run() error {
 	defer stop()
 	go interruptOnCtrlC(ctx, a)
 
+	warnAboutMissingPrograms()
 	fmt.Printf("Minicode using %s (ctrl-c cancels a running request, or quits when idle)\n", client.Model)
 	return a.Run(ctx)
 }
@@ -87,6 +101,31 @@ func interruptOnCtrlC(ctx context.Context, a *agent.Agent) {
 			}
 		case <-ctx.Done():
 			return
+		}
+	}
+}
+
+// buildVersion returns the release version, or the module version when the
+// binary was built with `go install`.
+func buildVersion() string {
+	if version != "dev" {
+		return version
+	}
+	if info, ok := debug.ReadBuildInfo(); ok && info.Main.Version != "" && info.Main.Version != "(devel)" {
+		return info.Main.Version
+	}
+	return version
+}
+
+// warnAboutMissingPrograms tells the user up front about programs the tools
+// shell out to, instead of letting the model hit the error mid-task.
+func warnAboutMissingPrograms() {
+	for _, p := range []struct{ name, tool string }{
+		{"bash", "the bash tool"},
+		{"rg", "code_search (install ripgrep)"},
+	} {
+		if _, err := exec.LookPath(p.name); err != nil {
+			fmt.Fprintf(os.Stderr, "warning: %s not found in PATH; %s will not work\n", p.name, p.tool)
 		}
 	}
 }

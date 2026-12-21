@@ -1,0 +1,44 @@
+---
+description: Go standards from Dave Cheney's Practical Go (naming, comments, packages, APIs, errors, concurrency)
+globs: "{cmd,internal}/**/*.go"
+alwaysApply: false
+---
+
+# Practical Go
+
+Source: https://dave.cheney.net/practical-go/presentations/qcon-china.html (section numbers below). Principles: simplicity, readability, productivity. Clear beats clever.
+
+**Names (§2)**
+- Length grows with distance between declaration and last use: `i` in a loop, `people` in a parameter.
+- Don't put the type in the name (`users`, not `usersMap`). Keep names consistent: same receiver name on every method, `ctx` for `context.Context`.
+- `var x T` for a zero value; `x := v` when initialising.
+- Follow the local style. Don't mix a rename into another change.
+
+**Comments (§3)**
+- A comment says what, how, or why. On variables and constants it describes contents (source, units), not purpose; put purpose in the name.
+- Document every exported symbol, except methods that implement an interface.
+- Don't comment bad code: rewrite it. Extract a commented block into a named function.
+- `TODO(owner)` or an issue number, never a bare TODO.
+
+**Packages and structure (§4, §5)**
+- Name a package for what it provides. Never `util`, `common`, `base`, `helpers`.
+- Prefer few, larger packages. Split files by responsibility, named with nouns.
+- Return early (guard clauses). Make the zero value useful.
+- No mutable package-level state: use struct fields and interfaces.
+- Use `internal/`. Prefer internal tests (`package x`). Keep `main` tiny: flags, wiring, hand off.
+
+**APIs (§6)**
+- Easy to use, hard to misuse. Be wary of several parameters of one type.
+- Design for the default case. Don't accept `nil` as a normal argument, and don't mix nilable and non-nilable parameters.
+- Prefer `...T` to `[]T` when callers often pass one value.
+- Ask only for the behaviour you need: `io.Writer`, not `*os.File`.
+
+**Errors (§7)**
+- Remove errors by design where possible (empty result, define the behaviour).
+- Handle each error once: return it or deal with it, never log and return.
+- Add context as you return it (`fmt.Errorf("read %s: %w", path, err)`). Treat errors as opaque; inspect them only when the caller must act.
+
+**Concurrency (§8)**
+- Don't use goroutines by default. Do the work yourself or leave concurrency to the caller.
+- Never start a goroutine without knowing when it stops; give the owner a way to stop it and to receive its error.
+- `log.Fatal` only in `main`. Applications don't restart themselves.
