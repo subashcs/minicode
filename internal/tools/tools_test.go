@@ -67,7 +67,7 @@ func TestEditFile(t *testing.T) {
 		return r.Execute(context.Background(), "edit_file", args)
 	}
 
-	if out, _ := run(registry(false), "", "hello"); out != editDenied {
+	if out, _ := run(registry(false), "", "hello"); out != editDenied(path, false) {
 		t.Fatalf("denied create: got %q", out)
 	}
 	if _, err := os.Stat(path); err == nil {
@@ -87,8 +87,34 @@ func TestEditFile(t *testing.T) {
 	if _, err := run(r, "missing", "x"); err == nil || !strings.Contains(err.Error(), "not found") {
 		t.Fatalf("missing old_str: %v", err)
 	}
-	if out, _ := run(registry(false), "hello", "bye"); out != editDenied {
+	if out, _ := run(registry(false), "hello", "bye"); out != editDenied(path, true) {
 		t.Fatalf("denied replace: got %q", out)
+	}
+	if out, _ := run(registry(false), "", "more"); out != editDenied(path, true) {
+		t.Fatalf("denied append: got %q", out)
+	}
+}
+
+func TestDescribeEditDistinguishesCreateAndAppend(t *testing.T) {
+	in := editFileInput{Path: "example/hotel.md", NewStr: "note"}
+	if got := describeEdit(in, false); !strings.Contains(got, "create:") {
+		t.Errorf("create: got %q", got)
+	}
+	if got := describeEdit(in, true); !strings.Contains(got, "append:") {
+		t.Errorf("append: got %q", got)
+	}
+}
+
+func TestEditDeniedNamesExistingFile(t *testing.T) {
+	got := editDenied("example/hotel.md", true)
+	for _, want := range []string{"example/hotel.md", "already exists", "not a missing-file error", "Do not retry"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("denied existing: %q missing %q", got, want)
+		}
+	}
+	got = editDenied("example/hotel.md", false)
+	if !strings.Contains(got, "does not exist") {
+		t.Errorf("denied create: got %q", got)
 	}
 }
 

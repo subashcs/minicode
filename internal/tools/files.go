@@ -111,7 +111,16 @@ func listFiles(_ context.Context, in listFilesInput) (string, error) {
 
 // ----- edit_file -----
 
-const editDenied = "DENIED by user: the file was not changed. Do not retry; ask the user how to proceed."
+// editDenied tells the model the user refused. It names the path and whether
+// the file already exists, so a small model does not treat the denial as a
+// missing file and retry with bash.
+func editDenied(path string, exists bool) string {
+	state := "does not exist"
+	if exists {
+		state = "already exists"
+	}
+	return fmt.Sprintf("DENIED by user: %s %s; the file was not changed. This is not a missing-file error. Do not retry with edit_file or bash; ask the user how to proceed.", path, state)
+}
 
 type editFileInput struct {
 	Path   string `json:"path"`
@@ -125,7 +134,8 @@ func editFileTool(approver Approver) Tool {
 		Name: "edit_file",
 		Description: "Make edits to a text file. Replaces old_str with new_str in the file. old_str must match exactly and appear only once. " +
 			"If old_str is empty and the file exists, new_str is appended to it. If old_str is empty and the file does not exist, the file is created with new_str. " +
-			"old_str and new_str must be different. Use read_file first to get the exact text to replace, and read_file again afterwards to confirm the change.",
+			"old_str and new_str must be different. Use read_file first to get the exact text to replace, and read_file again afterwards to confirm the change. " +
+			"If the result starts with DENIED, the user refused. That is not a missing file. Do not retry with bash.",
 		Parameters: object(map[string]any{
 			"path":    prop("string", "The path to the file."),
 			"old_str": prop("string", "Text to search for. Must match exactly and occur exactly once. Leave empty to append or create."),
@@ -161,8 +171,8 @@ func (e editor) edit(_ context.Context, in editFileInput) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if !e.approver.Approve(describeEdit(in), "modifies an existing file") {
-		return editDenied, nil
+	if !e.approver.Approve(describeEdit(in, true), "modifies an existing file") {
+		return editDenied(in.Path, true), nil
 	}
 	if err := os.WriteFile(in.Path, []byte(updated), 0o644); err != nil {
 		return "", err
@@ -172,8 +182,8 @@ func (e editor) edit(_ context.Context, in editFileInput) (string, error) {
 
 // create writes a new file, creating parent directories as needed.
 func (e editor) create(in editFileInput) (string, error) {
-	if !e.approver.Approve(describeEdit(in), "creates a new file") {
-		return editDenied, nil
+	if !e.approver.Approve(describeEdit(in, false), "creates a new file") {
+		return editDenied(in.Path, false), nil
 	}
 	if dir := filepath.Dir(in.Path); dir != "." {
 		if err := os.MkdirAll(dir, 0o755); err != nil {
@@ -201,8 +211,9 @@ func replaceOnce(content string, in editFileInput) (string, error) {
 	return strings.Replace(content, in.OldStr, in.NewStr, 1), nil
 }
 
-// describeEdit summarises an edit for the approval prompt.
-func describeEdit(in editFileInput) string {
+// describeEdit summarises an edit for the approval prompt. exists distinguishes
+// append from create when old_str is empty.
+func describeEdit(in editFileInput, exists bool) string {
 	clip := func(s string) string {
 		s = strings.ReplaceAll(s, "\n", `\n`)
 		if len(s) > 200 {
@@ -211,7 +222,11 @@ func describeEdit(in editFileInput) string {
 		return s
 	}
 	if in.OldStr == "" {
-		return fmt.Sprintf("edit_file %s\n  append/create: %s", in.Path, clip(in.NewStr))
+		action := "create"
+		if exists {
+			action = "append"
+		}
+		return fmt.Sprintf("edit_file %s\n  %s: %s", in.Path, action, clip(in.NewStr))
 	}
 	return fmt.Sprintf("edit_file %s\n  replace: %s\n  with:    %s", in.Path, clip(in.OldStr), clip(in.NewStr))
 }

@@ -62,7 +62,7 @@ It is guarded. Shell commands are parsed with a real shell parser ([`mvdan.cc/sh
 
 > This is a guardrail, not a sandbox. An approved command still runs with your full permissions, so read what you approve.
 
-**Built for small local models.** Replies stream as they are generated, and ctrl-c cancels a running request (or quits when idle). Tool arguments are checked against each tool's schema, and errors tell the model the correct usage so it can fix its own call. Identical repeated calls are blocked, large tool results are capped, and old results are trimmed from the history so long sessions stay inside the context window.
+**Built for small local models.** Replies stream as they are generated, and ctrl-c cancels a running request (or quits when idle). Tool arguments are checked against each tool's schema, and errors tell the model the correct usage so it can fix its own call. Approval prompts accept only `y` or `n`, so lines left over from a multi-line paste cannot answer them by accident. A denied edit names the path and whether the file already exists, so a refusal is not mistaken for a missing file. Identical repeated calls are blocked, large tool results are capped, and old results are trimmed from the history so long sessions stay inside the context window.
 
 ---
 

@@ -179,8 +179,28 @@ func TestRollback(t *testing.T) {
 	}
 }
 
+func TestSystemPromptTreatsDenialAsRefusal(t *testing.T) {
+	for _, want := range []string{"DENIED", "not a missing file", "Do not switch to bash", "Do not claim the change succeeded"} {
+		if !strings.Contains(systemPrompt, want) {
+			t.Errorf("system prompt missing %q", want)
+		}
+	}
+}
+
 func TestTerminalApprove(t *testing.T) {
-	tests := map[string]bool{"y\n": true, "YES\n": true, "n\n": false, "\n": false, "": false}
+	tests := map[string]bool{
+		"y\n":                    true,
+		"YES\n":                  true,
+		"n\n":                    false,
+		"No\n":                   false,
+		"":                       false,
+		"\n":                     false, // blank, then end of input
+		"\n\ny\n":                true,  // pasted blank lines do not answer
+		"Read riddle.txt\ny\n":   true,  // leftover pasted text does not answer
+		"Read riddle.txt\nn\n":   false,
+		"Read riddle.txt\n\n":    false, // never auto-approves
+		"maybe\nyes please\ny\n": true,
+	}
 	for input, want := range tests {
 		var out bytes.Buffer
 		term := NewTerminal(strings.NewReader(input), &out)

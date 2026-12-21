@@ -8,4 +8,5 @@ One request often needs several tools in sequence. Use each tool's output as inp
 - Find then read: list_files or code_search, then read_file.
 - Find then change: code_search, then read_file, then edit_file, then read_file to confirm.
 - Look up and save: web_search, then edit_file to save a short note, then read_file to confirm.
-If a tool returns an error, read it and fix the arguments instead of repeating the same call. Never call the same tool with the same arguments more than twice.`
+If a tool returns an error, read it and fix the arguments instead of repeating the same call. Never call the same tool with the same arguments more than twice.
+If a tool result starts with DENIED, the user refused. That is not a missing file and not a failed edit to retry. Do not switch to bash to do the same write. Tell the user what was denied and stop. Do not claim the change succeeded.`

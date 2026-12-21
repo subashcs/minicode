@@ -102,17 +102,27 @@ func (t *Terminal) Notice(msg string) {
 	fmt.Fprintln(t.out, paint(colorError, msg))
 }
 
-// Approve describes what the agent wants to do and waits for y/n. No input, or
-// anything other than y or yes, means no.
+// Approve describes what the agent wants to do and waits for an explicit
+// answer: y or yes approves, n or no refuses. Anything else is ignored and the
+// question is asked again, because lines left over from a multi-line paste must
+// not answer it. End of input means no.
 func (t *Terminal) Approve(action, reason string) bool {
 	fmt.Fprintf(t.out, "%s: needs approval (%s)\n", paint(colorConfirm, "guard"), reason)
 	fmt.Fprintf(t.out, "%s  %s\n", paint(colorConfirm, "approve?"), action)
-	fmt.Fprintf(t.out, "%s: ", paint(colorConfirm, "Run this? [y/N]"))
 
-	answer, ok := t.ReadLine()
-	if !ok {
-		return false
+	for {
+		fmt.Fprintf(t.out, "%s: ", paint(colorConfirm, "Run this? [y/n]"))
+		answer, ok := t.ReadLine()
+		if !ok {
+			fmt.Fprintln(t.out)
+			return false
+		}
+		switch strings.ToLower(strings.TrimSpace(answer)) {
+		case "y", "yes":
+			return true
+		case "n", "no":
+			return false
+		}
+		fmt.Fprintln(t.out, paint(colorConfirm, "Please answer y or n (other input is ignored)."))
 	}
-	answer = strings.ToLower(strings.TrimSpace(answer))
-	return answer == "y" || answer == "yes"
 }
