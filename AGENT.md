@@ -13,7 +13,7 @@ This project uses [devenv](https://devenv.sh/) for reproducible development envi
 - `hello` - Custom script that greets from the development environment
 
 ### Application Commands
-`cmd/minicode` is the full agent CLI: `main.go` wires it together, and `internal/` holds the `ollama` client, the `tools` (with the shell guard) and the `agent` loop. The step-by-step workshop programs live in `learn/`. Run them from the project root.
+`cmd/minicode` is the full agent CLI: `main.go` wires it together, and `internal/` holds the `ollama` client, the `tools` (with the shell guard) and the `agent` loop. User docs: `README.md`. The step-by-step workshop programs live in `learn/` and are documented in `LEARNING.md`. Run them from the project root.
 - `go run ./cmd/minicode` - Full agent with all tools (read, list, bash, edit, code search, web search)
 - `make build` - Build `bin/minicode` and every `learn/` program into `bin/`
 - `go run learn/chat.go` - Simple chat interface with Claude
