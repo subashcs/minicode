@@ -36,7 +36,7 @@ cd ~/my-project
 minicode                 # or: minicode -version
 ```
 
-From a source checkout you can also use `go run ./cmd/minicode`.
+From a source checkout you can also use `go run ./cmd/minicode`. See [Development](#️-development) for contributing.
 
 **Flags and settings** (all optional):
 
@@ -133,13 +133,37 @@ A tool is a **name**, an **input schema** (what arguments it takes) and a **func
 
 ---
 
-## 🛠️ Developer Environment (Optional)
+## 🛠️ Development
 
-The repo includes a [`devenv`](https://devenv.sh/) setup that provides Go and ripgrep (Ollama is not included, so install it separately):
+**Prerequisites:** Go 1.24.2+, [ripgrep](https://github.com/BurntSushi/ripgrep) (`rg`), and a running [Ollama](https://ollama.com) with a tool-calling model (`ollama pull qwen3.5:4b`).
+
+**1. Set up the environment.** Either install the prerequisites yourself, or use the included [`devenv`](https://devenv.sh/) setup, which provides Go and `rg` (Ollama is not included):
 
 ```bash
-devenv shell   # load the environment
-devenv test    # run checks
+devenv shell   # optional: loads Go, make and ripgrep
+devenv test    # runs gofmt, go vet and go test
 ```
+
+**2. Run the agent from source** (from the project root, so sample files like `example/fizzbuzz.js` are found):
+
+```bash
+go run ./cmd/minicode -verbose   # -verbose logs each request and tool call to stderr
+make run                         # same as go run ./cmd/minicode
+```
+
+Pass flags directly, for example `go run ./cmd/minicode -model qwen3.5:4b -num-ctx 16384`. Do not add `main.go` after the package path.
+
+**3. Check your changes** before committing. CI runs the same steps:
+
+```bash
+gofmt -l cmd internal                  # must print nothing
+go vet ./cmd/... ./internal/...
+go test -race ./cmd/... ./internal/...
+make build                             # builds bin/minicode and the learn/ programs
+```
+
+`make fmt` formats the code, `make check` runs vet, tests and `go mod tidy`, and `make all` does fmt, check and build. Use `make build VERSION=x.y.z` to stamp a version shown by `minicode -version`.
+
+**Conventions:** Go code in `cmd/` and `internal/` follows [Practical Go](https://dave.cheney.net/practical-go/presentations/qcon-china.html). See [AGENT.md](AGENT.md) for the short rules. Releases are cut by pushing a `v*` tag; see `.github/workflows/release.yml`.
 
 Questions or ideas? Fork the repo or open an issue.

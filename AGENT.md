@@ -5,7 +5,7 @@ This project uses [devenv](https://devenv.sh/) for reproducible development envi
 
 ## Commands
 - `devenv shell` - Enter the development shell
-- `devenv test` - Run tests (currently runs git version check)
+- `devenv test` - Run gofmt, `go vet` and `go test` for `cmd/` and `internal/`
 - `go build` - Build Go project
 - `go test ./cmd/... ./internal/...` - Run the agent's tests
 - `go test <package>` - Run tests for specific package

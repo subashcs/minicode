@@ -1,72 +1,29 @@
-{ pkgs, lib, config, inputs, ... }:
+{ pkgs, ... }:
 
 {
-  # https://devenv.sh/basics/
-  env.GREET = "devenv";
-
   # https://devenv.sh/packages/
-  packages = [ 
-    pkgs.git 
-    pkgs.nodejs_20
-    pkgs.nodePackages.typescript
-    pkgs.ripgrep
+  packages = [
+    pkgs.git
+    pkgs.gnumake
+    pkgs.ripgrep # the code_search tool shells out to rg
   ];
 
   # https://devenv.sh/languages/
+  # go.mod needs Go 1.24.2 or newer; the rolling nixpkgs input provides it.
   languages.go.enable = true;
-  languages.python = {
-    enable = true;
-    package = pkgs.python311;
-    venv.enable = true;
-    venv.requirements = ''
-      # Add Python requirements here
-    '';
-  };
-  languages.rust.enable = true;
-  languages.typescript.enable = true;
-
-  # https://devenv.sh/processes/
-  # processes.cargo-watch.exec = "cargo-watch";
-
-  # https://devenv.sh/services/
-  # services.postgres.enable = true;
-
-  # https://devenv.sh/scripts/
-  scripts.hello.exec = ''
-    echo hello from $GREET
-  '';
 
   enterShell = ''
-    hello
-    echo "Available tools:"
-    git --version
+    echo "minicode dev shell"
     go version
-    python --version
-    node --version
-    tsc --version
-    rustc --version
-    rg --version
+    rg --version | head -n 1
+    echo "Run: make run | make check | make build"
   '';
-
-  # https://devenv.sh/tasks/
-  # tasks = {
-  #   "myproj:setup".exec = "mytool build";
-  #   "devenv:enterShell".after = [ "myproj:setup" ];
-  # };
 
   # https://devenv.sh/tests/
   enterTest = ''
-    echo "Running tests"
-    git --version | grep --color=auto "${pkgs.git.version}"
-    go version
-    python --version
-    node --version
-    rustc --version
+    test -z "$(gofmt -l cmd internal)"
+    go vet ./cmd/... ./internal/...
+    go test ./cmd/... ./internal/...
     rg --version
   '';
-
-  # https://devenv.sh/git-hooks/
-  # git-hooks.hooks.shellcheck.enable = true;
-
-  # See full reference at https://devenv.sh/reference/options/
 }
