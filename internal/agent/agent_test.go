@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/subashcs/minicode/src/internal/ollama"
-	"github.com/subashcs/minicode/src/internal/tools"
+	"github.com/subashcs/minicode/internal/ollama"
+	"github.com/subashcs/minicode/internal/tools"
 )
 
 // scriptedModel replies from a fixed script and records what it was sent.

@@ -22,3 +22,6 @@ read_verbose
 /fizzbuzz.js
 example/hotel.md
 example/riddle-answer.txt
+
+# macOS
+.DS_Store

@@ -1,0 +1,30 @@
+---
+description: Go API design (Practical Go, section 6)
+globs: src/**/*.go
+alwaysApply: false
+---
+
+# Design APIs that are hard to misuse
+
+- Be wary of several parameters of the same type: callers swap them silently. Use a small struct or distinct types.
+- Design for the default use case. A caller who wants the defaults should write nothing extra.
+- Discourage `nil` as an argument. If a parameter is optional, make it a struct field whose zero value works.
+- Prefer variadic `...T` over `[]T` when callers usually pass a few values.
+- Let functions say what behaviour they need: accept the narrowest interface (`io.Reader`, `io.Writer`, `Approver`), return concrete types.
+
+```go
+// ❌ BAD: two strings in a row, easy to swap
+func (t *Terminal) Approve(reason, action string) bool
+
+// ✅ GOOD: keep the order obvious, document it, and cover it with a test
+// Approve describes action, explains why with reason, and waits for y/n.
+func (t *Terminal) Approve(action, reason string) bool
+
+// ❌ BAD: needs a whole client to do one thing
+func Run(c *ollama.Client) error
+// ✅ GOOD
+func Run(c Chatter) error
+```
+
+- Context is the first parameter and is named `ctx`. Anything that can block, run a process or hit the network takes one.
+- Don't add options, flags or settings that nothing uses yet.

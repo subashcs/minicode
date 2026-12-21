@@ -13,8 +13,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/subashcs/minicode/src/internal/ollama"
-	"github.com/subashcs/minicode/src/internal/tools"
+	"github.com/subashcs/minicode/internal/ollama"
+	"github.com/subashcs/minicode/internal/tools"
 )
 
 const (

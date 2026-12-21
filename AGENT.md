@@ -37,6 +37,16 @@ All Go applications support a `--verbose` flag for detailed execution logging:
 - **Shell**: Includes Git, Go toolchain, and custom greeting script
 - **Structure**: Chat application with terminal interface to Claude via Anthropic API
 
+## Coding Rules for AI Agents
+The full rules live in `.cursor/rules/` and follow [Practical Go](https://dave.cheney.net/practical-go/presentations/qcon-china.html). Agents that do not read that folder should still follow this summary for anything under `src/`:
+- Names: clarity over brevity, never name a variable for its type, document every exported symbol.
+- Packages: few and named for what they provide (never `util` or `common`), small `main`, code under `src/internal/`, no mutable package-level state, return early, make the zero value useful.
+- APIs: hard to misuse, no `nil` arguments, accept narrow interfaces, `ctx` first.
+- Errors: handle once (never log and return), wrap with `%w`, use `errors.Is`/`errors.As`, never compare error strings.
+- Concurrency: stay sequential unless needed, never start a goroutine without a way to stop it, leave concurrency to the caller.
+- `learn/` programs stay single-file and self-contained.
+- Before finishing: `gofmt -l src`, `go vet ./src/...`, `go test ./src/...`, `make build`.
+
 ## Code Style Guidelines
 - Follow Nix conventions for devenv.nix configuration
 - Use standard Git workflows

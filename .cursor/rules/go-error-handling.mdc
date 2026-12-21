@@ -1,0 +1,33 @@
+---
+description: Go error handling (Practical Go, section 7)
+globs: src/**/*.go
+alwaysApply: false
+---
+
+# Errors
+
+- Eliminate errors where you can: return an empty result or define the behaviour so the error cannot happen.
+- Handle each error once. Either return it or deal with it (log, retry, show the user). Never log and return.
+- Add context when you return an error, and wrap with `%w` so callers can use `errors.Is` and `errors.As`.
+- Don't repeat what the callee already said: `os.ReadFile` errors already contain the path.
+- Use a custom type when callers must act on the error (`*ollama.APIError` with `ollama.Retryable`). Compare with `errors.Is` / `errors.As`, never by string.
+- Don't ignore errors with `_` unless the function documents that the result is irrelevant, and say why in a comment.
+
+```go
+// ❌ BAD: logs, then returns: the error is reported twice
+if err != nil {
+    log.Printf("read failed: %v", err)
+    return err
+}
+
+// ✅ GOOD: add context once and let the top of the stack report it
+if err != nil {
+    return fmt.Errorf("read %s: %w", path, err)
+}
+```
+
+# Tools in this project
+
+- A tool returns `error` when the model made a mistake it can fix (bad arguments, `old_str` not found). The message must say what to change.
+- A tool returns normal text for outcomes the model should read, not retry (denied by the user, blocked by the guard, a command that exited non-zero).
+- Never panic in a tool. Never let a tool error end the chat session.

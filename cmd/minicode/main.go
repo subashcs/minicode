@@ -24,9 +24,9 @@ import (
 	"os/signal"
 	"strconv"
 
-	"github.com/subashcs/minicode/src/internal/agent"
-	"github.com/subashcs/minicode/src/internal/ollama"
-	"github.com/subashcs/minicode/src/internal/tools"
+	"github.com/subashcs/minicode/internal/agent"
+	"github.com/subashcs/minicode/internal/ollama"
+	"github.com/subashcs/minicode/internal/tools"
 )
 
 const (
