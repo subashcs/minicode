@@ -7,22 +7,24 @@ This project uses [devenv](https://devenv.sh/) for reproducible development envi
 - `devenv shell` - Enter the development shell
 - `devenv test` - Run tests (currently runs git version check)
 - `go build` - Build Go project
-- `go test ./...` - Run all Go tests
+- `go test ./src/...` - Run the agent's tests
 - `go test <package>` - Run tests for specific package
 - `go mod tidy` - Download dependencies
 - `hello` - Custom script that greets from the development environment
 
 ### Application Commands
-`src/main.go` is the full agent. The step-by-step workshop programs live in `learn/`. Run them from the project root.
-- `go run src/main.go` - Full agent with all tools (read, list, bash, edit, code search)
+`src/` is the full agent: `main.go` wires it together, and `src/internal/` holds the `ollama` client, the `tools` (with the shell guard) and the `agent` loop. The step-by-step workshop programs live in `learn/`. Run them from the project root.
+- `go run ./src` - Full agent with all tools (read, list, bash, edit, code search, web search)
 - `make build` - Build `bin/agent` and every `learn/` program into `bin/`
 - `go run learn/chat.go` - Simple chat interface with Claude
 - `go run learn/read.go` - Chat with file reading capabilities
 - `go run learn/list_files.go` - Chat with file listing and reading capabilities
 - `go run learn/bash_tool.go` - Chat with file operations and bash command execution
+- `go run learn/bash_tool_with_guards.go` - Bash with guardrails (deny list, read-only allowlist, y/n approval, timeout)
 - `go run learn/edit_tool.go` - Chat with full file operations (read, list, edit, bash)
 - `go run learn/code_search_tool.go` - Adds ripgrep code search
 - `go run learn/web_search.go` - Web search example
+- `go run learn/tool_chain.go` - Chain several tools in sequence (search, write, read)
 
 ### Verbose Logging
 All Go applications support a `--verbose` flag for detailed execution logging:

@@ -1,8 +1,11 @@
-module chat
+module github.com/subashcs/minicode
 
 go 1.24.2
 
-require github.com/invopop/jsonschema v0.13.0
+require (
+	github.com/invopop/jsonschema v0.13.0
+	mvdan.cc/sh/v3 v3.12.0
+)
 
 require (
 	github.com/bahlo/generic-list-go v0.2.0 // indirect
