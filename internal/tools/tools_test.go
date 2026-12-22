@@ -60,8 +60,8 @@ func TestListFilesNeedsNoArguments(t *testing.T) {
 }
 
 func TestEditFile(t *testing.T) {
-	dir := t.TempDir()
-	path := filepath.Join(dir, "notes", "a.txt")
+	t.Chdir(t.TempDir())
+	path := filepath.Join("notes", "a.txt")
 	run := func(r *Registry, oldStr, newStr string) (string, error) {
 		args, _ := json.Marshal(editFileInput{Path: path, OldStr: oldStr, NewStr: newStr})
 		return r.Execute(context.Background(), "edit_file", args)

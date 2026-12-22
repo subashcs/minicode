@@ -104,6 +104,30 @@ func TestRepeatedCallsAreBlocked(t *testing.T) {
 	}
 }
 
+func TestOnlyAnEditThatChangesAFileResetsTheRepeatCount(t *testing.T) {
+	// The model echoes twice, edits, then echoes the same thing again.
+	for answer, wantRuns := range map[string]int{"y": 3, "n": 2} {
+		t.Chdir(t.TempDir())
+		runs := 0
+		call := func(name, args string) ollama.Message {
+			return ollama.Message{Role: ollama.RoleAssistant, ToolCalls: []ollama.ToolCall{toolCall(name, args)}}
+		}
+		echo := call("echo", `{"text":"x"}`)
+		edit := call("edit_file", `{"path":"a.txt","old_str":"","new_str":"x"}`)
+		model := &scriptedModel{replies: []ollama.Message{echo, echo, edit, echo, {Role: ollama.RoleAssistant, Content: "ok"}}}
+
+		var out bytes.Buffer
+		term := NewTerminal(strings.NewReader("go\n"+answer+"\n"), &out)
+		reg := tools.NewRegistry(append(tools.Builtin(term), echoTool(&runs))...)
+		if err := (&Agent{Client: model, Tools: reg, Term: term}).Run(context.Background()); err != nil {
+			t.Fatal(err)
+		}
+		if runs != wantRuns {
+			t.Errorf("answer %q: echo ran %d times, want %d", answer, runs, wantRuns)
+		}
+	}
+}
+
 func TestBadArgumentsAreReportedToTheModel(t *testing.T) {
 	runs := 0
 	model := &scriptedModel{replies: []ollama.Message{

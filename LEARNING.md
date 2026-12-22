@@ -148,7 +148,7 @@ go run learn/tool_chain.go
 
 ## 8. Everything Together
 
-`cmd/minicode` combines all six tools with the parser-based guard. See [README.md](README.md) to install and run it.
+`cmd/minicode` combines all seven tools with the parser-based guard. See [README.md](README.md) to install and run it.
 
 ---
 

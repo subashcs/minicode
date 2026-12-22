@@ -195,7 +195,7 @@ func (a *Agent) callTool(ctx context.Context, name string, args json.RawMessage,
 	}
 	a.Term.ToolResult(out)
 
-	if a.Tools.Mutates(name) {
+	if a.Tools.Mutates(name) && !tools.Denied(out) {
 		repeats.reset() // the file changed, so reading it again is legitimate
 	}
 	if strings.TrimSpace(out) == "" {

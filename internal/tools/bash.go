@@ -47,7 +47,7 @@ func (b bashRunner) run(ctx context.Context, in bashInput) (string, error) {
 		return "BLOCKED by guard: " + reason + ". This command was not run.", nil
 	case verdictAsk:
 		if !b.approver.Approve("bash: "+in.Command, reason) {
-			return "DENIED by user: the command was not run. Do not retry it; ask the user how to proceed.", nil
+			return deniedPrefix + "the command was not run. Do not retry it; ask the user how to proceed.", nil
 		}
 	}
 	return runCommand(ctx, in.Command), nil

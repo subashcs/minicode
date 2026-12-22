@@ -12,22 +12,31 @@ import (
 )
 
 const (
-	maxFileBytes   = 1 << 20 // most bytes read_file returns
+	// maxReadBytes is the most file content one read_file call returns. It is
+	// below the agent's cap on tool results, so the footer is never cut off.
+	maxReadBytes   = 8 * 1024
+	maxScanBytes   = 8 << 20 // most bytes of a file read_file looks at
 	maxListEntries = 1000    // most entries list_files returns
 )
 
 // ----- read_file -----
 
 type readFileInput struct {
-	Path string `json:"path"`
+	Path      string `json:"path"`
+	StartLine int    `json:"start_line"` // counted from 1; 0 means the first line
+	EndLine   int    `json:"end_line"`   // inclusive; 0 means the last line
 }
 
 func readFileTool() Tool {
 	return Tool{
-		Name:        "read_file",
-		Description: "Read the contents of a file at a given relative path. Use this to see what is inside a file, and to confirm an edit_file change. If you do not know the path, use list_files or code_search first. Do not use it with directory names.",
+		Name: "read_file",
+		Description: "Read a file, or a range of its lines, at a given relative path. Use this to see what is inside a file, and to confirm an edit_file change. " +
+			"For a long file, pass start_line and end_line to read only the part you need; a final \"... (showing lines\" note is not part of the file. " +
+			"If you do not know the path, use repo_map, list_files or code_search first. Do not use it with directory names.",
 		Parameters: object(map[string]any{
-			"path": prop("string", "The relative path of the file to read."),
+			"path":       prop("string", "The relative path of the file to read."),
+			"start_line": prop("integer", "Optional first line to read, counting from 1."),
+			"end_line":   prop("integer", "Optional last line to read, inclusive."),
 		}, "path"),
 		Run: handler(readFile),
 	}
@@ -37,6 +46,13 @@ func readFile(_ context.Context, in readFileInput) (string, error) {
 	if in.Path == "" {
 		return "", errors.New("path is required")
 	}
+	if in.StartLine < 0 || in.EndLine < 0 {
+		return "", errors.New("start_line and end_line count from 1")
+	}
+	if in.EndLine != 0 && in.EndLine < in.StartLine {
+		return "", fmt.Errorf("end_line %d is before start_line %d", in.EndLine, in.StartLine)
+	}
+
 	f, err := os.Open(in.Path)
 	if err != nil {
 		return "", err
@@ -44,15 +60,74 @@ func readFile(_ context.Context, in readFileInput) (string, error) {
 	defer f.Close()
 
 	// Read one byte past the limit to learn whether the file was cut short.
-	data, err := io.ReadAll(io.LimitReader(f, maxFileBytes+1))
+	data, err := io.ReadAll(io.LimitReader(f, maxScanBytes+1))
 	if err != nil {
 		return "", fmt.Errorf("read %s: %w", in.Path, err)
 	}
-	if len(data) > maxFileBytes {
-		return strings.ToValidUTF8(string(data[:maxFileBytes]), "") +
-			fmt.Sprintf("\n... (file truncated after %d bytes)", maxFileBytes), nil
+	cut := len(data) > maxScanBytes
+	if cut {
+		data = data[:maxScanBytes]
 	}
-	return string(data), nil
+
+	text, err := selectLines(splitLines(string(data)), in.StartLine, in.EndLine)
+	if err != nil {
+		return "", err
+	}
+	if cut {
+		text += fmt.Sprintf("\n... (only the first %d bytes of this file can be read)", maxScanBytes)
+	}
+	return text, nil
+}
+
+// splitLines splits s into lines that keep their newline, so joining them
+// gives back s exactly.
+func splitLines(s string) []string {
+	lines := strings.SplitAfter(s, "\n")
+	if lines[len(lines)-1] == "" {
+		lines = lines[:len(lines)-1]
+	}
+	return lines
+}
+
+// selectLines returns lines first to last, counted from 1, stopping early at
+// maxReadBytes. Zero means the start or end of the file. Unless the result is
+// the whole file, a footer says which lines it holds and how to get the rest.
+func selectLines(lines []string, first, last int) (string, error) {
+	total := len(lines)
+	first = max(first, 1)
+	if last == 0 || last > total {
+		last = total
+	}
+	if total == 0 {
+		return "", nil
+	}
+	if first > total {
+		return "", fmt.Errorf("start_line %d is past the end of the file, which has %d lines", first, total)
+	}
+
+	var b strings.Builder
+	shown := first - 1 // number of the last line written
+	for _, line := range lines[first-1 : last] {
+		if b.Len()+len(line) > maxReadBytes {
+			break
+		}
+		b.WriteString(line)
+		shown++
+	}
+
+	note := ""
+	if shown < first { // one line alone is over the limit, as in minified files
+		b.WriteString(strings.ToValidUTF8(lines[first-1][:maxReadBytes], ""))
+		shown = first
+		note = fmt.Sprintf("; line %d is too long and was cut", first)
+	}
+	if first == 1 && shown == total && note == "" {
+		return b.String(), nil
+	}
+	if shown < total {
+		note += fmt.Sprintf("; for more, call read_file with start_line=%d", shown+1)
+	}
+	return fmt.Sprintf("%s\n... (showing lines %d-%d of %d%s)", strings.TrimSuffix(b.String(), "\n"), first, shown, total, note), nil
 }
 
 // ----- list_files -----
@@ -119,7 +194,7 @@ func editDenied(path string, exists bool) string {
 	if exists {
 		state = "already exists"
 	}
-	return fmt.Sprintf("DENIED by user: %s %s; the file was not changed. This is not a missing-file error. Do not retry with edit_file or bash; ask the user how to proceed.", path, state)
+	return fmt.Sprintf(deniedPrefix+"%s %s; the file was not changed. This is not a missing-file error. Do not retry with edit_file or bash; ask the user how to proceed.", path, state)
 }
 
 type editFileInput struct {

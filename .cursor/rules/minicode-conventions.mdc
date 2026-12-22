@@ -8,7 +8,7 @@ alwaysApply: true
 - Minicode is a minimalist coding agent for local LLMs (Ollama). Keep it small; prefer the standard library. The only third-party dependency in the agent is `mvdan.cc/sh`.
 - `cmd/` and `internal/` are the shipped agent and follow `go-practical.mdc`. `learn/` programs are single-file workshop steps: keep each self-contained and simple, and do not make them import `internal/`.
 - Tools: return `error` for mistakes the model can fix (the message says what to change); return normal text for outcomes it should read, not retry (denied, blocked, non-zero exit). Anything that writes files or runs commands goes through `Approver` or the guard. Cap what is sent to the model.
-- Update `README.md` and `AGENT.md` when behaviour, flags, env vars or layout change. Update `LEARNING.md` when workshop steps change.
+- `SPEC.md` is the source of truth for behaviour: check it before a change, and keep it current. Update `README.md` and `AGENTS.md` when behaviour, flags, env vars or layout change. Update `LEARNING.md` when workshop steps change.
 
 # Verify before finishing
 

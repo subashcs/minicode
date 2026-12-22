@@ -14,6 +14,12 @@ import (
 	"strings"
 )
 
+// deniedPrefix starts every result that reports the user's refusal.
+const deniedPrefix = "DENIED by user: "
+
+// Denied reports whether a tool result says the user refused the action.
+func Denied(result string) bool { return strings.HasPrefix(result, deniedPrefix) }
+
 // Approver is asked before a tool does something that could change the user's
 // machine. It must return true only on an explicit yes.
 type Approver interface {

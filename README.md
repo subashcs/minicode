@@ -52,9 +52,16 @@ Pick a model that supports tool calling. Run `ollama list` to see what you have 
 
 ### What the agent can do
 
-Minicode is one agent with six tools: `read_file`, `list_files`, `bash`, `edit_file`, `code_search` and `web_search`.
+Minicode is one agent with seven tools: `read_file`, `list_files`, `repo_map`, `bash`, `edit_file`, `code_search` and `web_search`.
 
-It is guarded. Shell commands are parsed with a real shell parser ([`mvdan.cc/sh`](https://github.com/mvdan/sh)), so quoting, pipes, `&`, `$(...)`, heredocs and loops are understood rather than pattern-matched. Only commands proven read-only run silently, every file edit asks first, and dangerous commands are blocked.
+**Large projects and small context windows.** The agent never loads a whole project:
+
+- `repo_map` lists source files with their line counts and main definitions (functions, types, classes, CSS rules, HTML sections, headings), each with its line number. It skips dependency, build and hidden folders, but does not read `.gitignore`. The result is capped at 8 KB; map a subdirectory or a single file for more detail.
+- `read_file` takes `start_line` and `end_line`. One call returns at most 8 KB and says which line to continue from.
+
+For best results, ask for one change at a time and restart the agent when the task changes.
+
+It is guarded. Shell commands are parsed with a real shell parser ([`mvdan.cc/sh`](https://github.com/mvdan/sh)), so quoting, pipes, `&`, `$(...)`, heredocs and loops are understood rather than pattern-matched. Only commands proven read-only run silently, every file edit asks first, and dangerous commands are blocked. Reading, listing, searching or editing anything outside the directory you started it in also asks first, including through a symlink.
 
 * ➡️ Try: “Read riddle.txt and summarize it”
 * ➡️ Try: “Find where fizzbuzz is defined and add a comment above it”
@@ -73,13 +80,14 @@ minicode/
 ├── cmd/minicode/    # The CLI: flags and wiring only
 ├── internal/
 │   ├── ollama/      # Streaming client for Ollama's chat API
-│   ├── tools/       # The six tools, the registry that validates calls, and the shell guard
+│   ├── tools/       # The seven tools, the registry that validates calls, and the shell guard
 │   └── agent/       # The chat loop, history trimming and the terminal
 ├── learn/           # Workshop programs; see LEARNING.md
 ├── example/         # Sample files (fizzbuzz.js)
 ├── riddle.txt       # A text file to explore
 ├── LEARNING.md      # Step-by-step workshop: build the agent yourself
-├── AGENT.md         # Notes about the project environment
+├── SPEC.md          # What the agent does, as testable requirements
+├── AGENTS.md        # Instructions for AI assistants working on this project
 ├── Makefile         # build / check / run helpers
 └── go.mod
 ```
@@ -164,6 +172,6 @@ make build                             # builds bin/minicode and the learn/ prog
 
 `make fmt` formats the code, `make check` runs vet, tests and `go mod tidy`, and `make all` does fmt, check and build. Use `make build VERSION=x.y.z` to stamp a version shown by `minicode -version`.
 
-**Conventions:** Go code in `cmd/` and `internal/` follows [Practical Go](https://dave.cheney.net/practical-go/presentations/qcon-china.html). See [AGENT.md](AGENT.md) for the short rules. Releases are cut by pushing a `v*` tag; see `.github/workflows/release.yml`.
+**Conventions:** Go code in `cmd/` and `internal/` follows [Practical Go](https://dave.cheney.net/practical-go/presentations/qcon-china.html). See [AGENTS.md](AGENTS.md) for where the rules are and [SPEC.md](SPEC.md) for how the agent should behave. Releases are cut by pushing a `v*` tag; see `.github/workflows/release.yml`.
 
 Questions or ideas? Fork the repo or open an issue.

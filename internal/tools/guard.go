@@ -14,6 +14,7 @@ package tools
 
 import (
 	"fmt"
+	"path/filepath"
 	"regexp"
 	"strings"
 
@@ -174,14 +175,17 @@ func collectCalls(file *syntax.File) (calls [][]string, reason string) {
 	return calls, reason
 }
 
-// literalWord returns a word's text with quotes removed, or false when the
-// word contains anything that is not plain text (variables, substitutions,
-// $'..' strings or backslash escapes).
+// literalWord returns a word's text with quotes removed, or false when bash
+// could turn the word into something else (variables, substitutions, $'..'
+// strings, backslash escapes, brace expansion or a glob that matches "..").
 func literalWord(w *syntax.Word) (string, bool) {
 	var sb strings.Builder
+	braces, glob := false, false // seen outside quotes, where bash expands them
 	for _, part := range w.Parts {
 		switch p := part.(type) {
 		case *syntax.Lit:
+			braces = braces || strings.Contains(p.Value, "{")
+			glob = glob || strings.ContainsAny(p.Value, "*?[")
 			sb.WriteString(p.Value)
 		case *syntax.SglQuoted:
 			if p.Dollar {
@@ -201,7 +205,17 @@ func literalWord(w *syntax.Word) (string, bool) {
 		}
 	}
 	s := sb.String()
-	return s, !strings.Contains(s, `\`)
+	return s, !braces && !(glob && matchesParent(s)) && !strings.Contains(s, `\`)
+}
+
+// matchesParent reports whether a glob such as .* or .? could expand to "..".
+func matchesParent(word string) bool {
+	for _, part := range strings.Split(word, "/") {
+		if strings.HasPrefix(part, ".") && strings.ContainsAny(part, "*?[") {
+			return true
+		}
+	}
+	return false
 }
 
 // isReadOnly reports whether one parsed command is provably read-only and
@@ -235,10 +249,35 @@ func isReadOnly(words []string) bool {
 				return false
 			}
 		}
-		// Absolute paths, ~ and .. can reach files outside the project.
+		// Absolute paths, ~, .. and links can reach files outside the project.
 		if strings.HasPrefix(a, "/") || strings.HasPrefix(a, "~") || strings.Contains(a, "..") {
+			return false
+		}
+		if strings.HasPrefix(a, "-") {
+			// A flag can carry a path, as in --file=/etc/passwd.
+			if strings.ContainsAny(a, "/~") {
+				return false
+			}
+			_, a, _ = strings.Cut(a, "=")
+		}
+		if a != "" && linksOutside(a) {
 			return false
 		}
 	}
 	return true
+}
+
+// linksOutside reports whether a word, or anything it matches as a glob, leads
+// out of the project through a symlink.
+func linksOutside(word string) bool {
+	matches, err := filepath.Glob(word)
+	if err != nil || len(matches) == 0 {
+		matches = []string{word}
+	}
+	for _, m := range matches {
+		if _, outside := outsideProject(m); outside {
+			return true
+		}
+	}
+	return false
 }

@@ -28,6 +28,18 @@ func TestJudge(t *testing.T) {
 		{"echo $(whoami)", verdictAsk},
 		{"sleep 1 &", verdictAsk},
 		{"echo 'unterminated", verdictAsk},
+		{"cat {/etc/passwd,}", verdictAsk},
+		{"find . {-delete,}", verdictAsk},
+		{"cat .?/secret", verdictAsk},
+		{`cat "."*/secret`, verdictAsk},
+		{"grep --file=/etc/passwd x", verdictAsk},
+		{"grep -f/etc/passwd x", verdictAsk},
+
+		// Quoted patterns and ordinary globs stay silent.
+		{"find . -name '*.go'", verdictAllow},
+		{"find . -name '.*'", verdictAllow},
+		{"ls *.go", verdictAllow},
+		{"grep '{' tool.go", verdictAllow},
 
 		// Dangerous commands are blocked.
 		{"sudo ls", verdictDeny},
