@@ -92,7 +92,7 @@ The guard is not a sandbox: an approved command has the user's full permissions.
 
 ### Context
 
-- **CX-1** (untested) The model and context size SHALL come from the flag, then the environment variable, then the defaults `qwen3.5:4b` and 8192.
+- **CX-1** (untested) The model and context size SHALL come from the flag, then the environment variable, then the defaults `qwen3.5:4b` and 16384.
 - **CX-2** (tested) Before each model call, the agent SHALL replace tool results of 300 bytes or more, older than the newest 6, with a short note.
 - **CX-3** (tested) Requests SHALL stream, with temperature 0 and thinking off. Temperature is untested.
 
@@ -116,5 +116,5 @@ The guard is not a sandbox: an approved command has the user's full permissions.
 
 ## Open Questions
 
-1. Six kept results of up to 12 KB each can exceed an 8192-token window (CX-2). Limit by total size instead?
+1. Six kept results of up to 12 KB each can exceed a 16384-token window (CX-2). Limit by total size instead?
 2. Releases include Windows builds, but `README.md` tells Windows users to use WSL. Drop the Windows builds?

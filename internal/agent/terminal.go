@@ -5,7 +5,10 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"strconv"
 	"strings"
+
+	"github.com/subashcs/minicode/internal/tools"
 )
 
 const maxDisplayResult = 600 // bytes of a tool result shown to the user
@@ -78,9 +81,34 @@ func (t *Terminal) EndText() {
 	}
 }
 
-// ToolCall shows a tool the model is about to run.
+// ToolCall says what the model is about to do.
 func (t *Terminal) ToolCall(name string, args json.RawMessage) {
-	fmt.Fprintf(t.out, "%s: %s(%s)\n", paint(colorTool, "tool"), name, args)
+	fmt.Fprintf(t.out, "%s %s\n", paint(colorTool, "●"), tools.Printable(describeCall(name, args)))
+}
+
+// Ask shows the model's question with numbered options and reads the answer,
+// which is an option's number or the user's own words. It reports false for an
+// empty line or the end of input. It satisfies tools.Asker.
+func (t *Terminal) Ask(question string, options []string) (string, bool) {
+	fmt.Fprintf(t.out, "%s: %s\n", paint(colorConfirm, "question"), tools.Printable(question))
+	hint := "Your answer (Enter to skip)"
+	if len(options) > 0 {
+		hint = "Type a number or your own answer (Enter to skip)"
+	}
+	for i, option := range options {
+		fmt.Fprintf(t.out, "  %d. %s\n", i+1, tools.Printable(option))
+	}
+	fmt.Fprintf(t.out, "%s: ", paint(colorConfirm, hint))
+
+	line, ok := t.ReadLine()
+	line = strings.TrimSpace(line)
+	if !ok || line == "" {
+		return "", false
+	}
+	if n, err := strconv.Atoi(line); err == nil && n >= 1 && n <= len(options) {
+		return options[n-1], true
+	}
+	return line, true
 }
 
 // ToolResult shows a shortened tool result. The model receives the full text.
@@ -108,7 +136,7 @@ func (t *Terminal) Notice(msg string) {
 // not answer it. End of input means no.
 func (t *Terminal) Approve(action, reason string) bool {
 	fmt.Fprintf(t.out, "%s: needs approval (%s)\n", paint(colorConfirm, "guard"), reason)
-	fmt.Fprintf(t.out, "%s  %s\n", paint(colorConfirm, "approve?"), action)
+	fmt.Fprintf(t.out, "%s  %s\n", paint(colorConfirm, "approve?"), tools.Printable(action))
 
 	for {
 		fmt.Fprintf(t.out, "%s: ", paint(colorConfirm, "Run this? [y/n]"))

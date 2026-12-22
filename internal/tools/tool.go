@@ -171,6 +171,9 @@ func hasType(typ string, v any) bool {
 	case "number":
 		_, ok := v.(float64)
 		return ok
+	case "array":
+		_, ok := v.([]any)
+		return ok
 	}
 	return true
 }

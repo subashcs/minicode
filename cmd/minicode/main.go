@@ -34,7 +34,7 @@ import (
 
 const (
 	defaultModel  = "qwen3.5:4b"
-	defaultNumCtx = 8192 // Ollama's own default is small and silently drops early messages
+	defaultNumCtx = 16384 // Ollama's own default is small and silently drops early messages
 )
 
 // version is set at release time with -ldflags "-X main.version=v1.2.3".
@@ -69,7 +69,7 @@ func run() error {
 	term := agent.NewTerminal(os.Stdin, os.Stdout)
 	a := &agent.Agent{
 		Client: client,
-		Tools:  tools.NewRegistry(tools.Builtin(term)...),
+		Tools:  tools.NewRegistry(append(tools.Builtin(term), tools.AskUser(term))...),
 		Term:   term,
 	}
 	if *verbose {

@@ -286,22 +286,35 @@ func replaceOnce(content string, in editFileInput) (string, error) {
 	return strings.Replace(content, in.OldStr, in.NewStr, 1), nil
 }
 
-// describeEdit summarises an edit for the approval prompt. exists distinguishes
+// describeEdit shows an edit for the approval prompt. exists distinguishes
 // append from create when old_str is empty.
 func describeEdit(in editFileInput, exists bool) string {
-	clip := func(s string) string {
-		s = strings.ReplaceAll(s, "\n", `\n`)
-		if len(s) > 200 {
-			s = strings.ToValidUTF8(s[:200], "") + "..."
-		}
-		return s
-	}
 	if in.OldStr == "" {
 		action := "create"
 		if exists {
 			action = "append"
 		}
-		return fmt.Sprintf("edit_file %s\n  %s: %s", in.Path, action, clip(in.NewStr))
+		return fmt.Sprintf("edit_file %s\n  %s: %d lines\n%s", in.Path, action, len(splitLines(in.NewStr)), preview(in.NewStr, "+"))
 	}
-	return fmt.Sprintf("edit_file %s\n  replace: %s\n  with:    %s", in.Path, clip(in.OldStr), clip(in.NewStr))
+	return fmt.Sprintf("edit_file %s\n  replace:\n%s\n  with:\n%s", in.Path, preview(in.OldStr, "-"), preview(in.NewStr, "+"))
+}
+
+// preview marks the first lines of s, and says how many are not shown.
+func preview(s, mark string) string {
+	const maxLines, maxLine = 12, 120
+
+	lines := splitLines(s)
+	var b strings.Builder
+	for i, line := range lines {
+		if i == maxLines {
+			fmt.Fprintf(&b, "    ... %d more lines\n", len(lines)-i)
+			break
+		}
+		line = strings.TrimSuffix(line, "\n")
+		if len(line) > maxLine {
+			line = strings.ToValidUTF8(line[:maxLine], "") + "..."
+		}
+		fmt.Fprintf(&b, "    %s %s\n", mark, line)
+	}
+	return strings.TrimSuffix(b.String(), "\n")
 }

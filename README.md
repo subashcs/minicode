@@ -43,7 +43,7 @@ From a source checkout you can also use `go run ./cmd/minicode`. See [Developmen
 | Setting | Default | Purpose |
 | ------- | ------- | ------- |
 | `-model` / `OLLAMA_MODEL` | `qwen3.5:4b` | Ollama model to use. The flag wins over the variable |
-| `-num-ctx` / `OLLAMA_NUM_CTX` | `8192` | Context window requested from Ollama. Ollama's own default is small and silently drops early messages |
+| `-num-ctx` / `OLLAMA_NUM_CTX` | `16384` | Context window requested from Ollama. Ollama's own default is small and silently drops early messages |
 | `OLLAMA_HOST` | `localhost:11434` | Ollama server address |
 | `-verbose` | off | Log each request and tool call to stderr |
 | `-version` | | Print the version and exit |
@@ -159,7 +159,7 @@ go run ./cmd/minicode -verbose   # -verbose logs each request and tool call to s
 make run                         # same as go run ./cmd/minicode
 ```
 
-Pass flags directly, for example `go run ./cmd/minicode -model qwen3.5:4b -num-ctx 16384`. Do not add `main.go` after the package path.
+Pass flags directly, for example `go run ./cmd/minicode -model qwen3.5:4b -num-ctx 8192`. Do not add `main.go` after the package path.
 
 **3. Check your changes** before committing. CI runs the same steps:
 
