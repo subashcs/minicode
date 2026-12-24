@@ -10,7 +10,22 @@ Want to learn how coding agents work by building one yourself? See [LEARNING.md]
 
 You need [Ollama](https://ollama.com) and [ripgrep](https://github.com/BurntSushi/ripgrep) (`rg`, used for code search). Minicode runs on macOS and Linux. On Windows, use WSL, because the `bash` tool needs `bash`.
 
-**Option 1: download a binary** from the [releases page](https://github.com/subashcs/minicode/releases) and put `minicode` on your `PATH`.
+**Option 1: install with curl** (macOS and Linux). This downloads the latest [release](https://github.com/subashcs/minicode/releases) for your OS and CPU, then puts `minicode` in `~/.local/bin`:
+
+```bash
+os=$(uname -s | tr '[:upper:]' '[:lower:]')
+arch=$(uname -m)
+[ "$arch" = x86_64 ] && arch=amd64
+[ "$arch" = aarch64 ] && arch=arm64
+tag=$(basename "$(curl -fsSLI -o /dev/null -w '%{url_effective}' https://github.com/subashcs/minicode/releases/latest)")
+tmpdir=$(mktemp -d)
+curl -fsSL "https://github.com/subashcs/minicode/releases/download/${tag}/minicode_${tag#v}_${os}_${arch}.tar.gz" | tar -xzf - -C "$tmpdir" minicode
+mkdir -p "$HOME/.local/bin"
+mv "$tmpdir/minicode" "$HOME/.local/bin/minicode"
+rmdir "$tmpdir"
+```
+
+If `minicode` is not found afterwards, add `$HOME/.local/bin` to your `PATH`.
 
 **Option 2: install with Go** (1.24.2+):
 
