@@ -1,6 +1,6 @@
 # Minicode: A minimalist coding agent optimized to run with your Local LLMs
 
-**Minicode** is a minimalist coding agent written in Go. It runs against your local LLMs through [Ollama](https://ollama.com): no cloud account, no API key, and your code stays on your computer. The only thing that goes online is a search query when the model uses the web search tool.
+**Minicode** is a minimalist coding agent written in Go. It runs against your local LLMs through [Ollama](https://ollama.com): no cloud account, no API key, and your code stays on your computer. It goes online only when the model uses web search, or when you approve a command that does, such as installing packages.
 
 Want to learn how coding agents work by building one yourself? See [LEARNING.md](LEARNING.md).
 
@@ -45,14 +45,17 @@ From a source checkout you can also use `go run ./cmd/minicode`. See [Developmen
 | `-model` / `OLLAMA_MODEL` | `qwen3.5:4b` | Ollama model to use. The flag wins over the variable |
 | `-num-ctx` / `OLLAMA_NUM_CTX` | `16384` | Context window requested from Ollama. Ollama's own default is small and silently drops early messages |
 | `OLLAMA_HOST` | `localhost:11434` | Ollama server address |
+| `-timeout` | `5m` | Stop a request when Ollama sends nothing for this long. A reply that is still streaming is not cut off |
 | `-verbose` | off | Log each request and tool call to stderr |
 | `-version` | | Print the version and exit |
+
+Minicode prints the settings in effect when it starts, and where each came from.
 
 Pick a model that supports tool calling. Run `ollama list` to see what you have installed.
 
 ### What the agent can do
 
-Minicode is one agent with seven tools: `read_file`, `list_files`, `repo_map`, `bash`, `edit_file`, `code_search` and `web_search`.
+Minicode is one agent with eight tools: `read_file`, `list_files`, `repo_map`, `bash`, `edit_file`, `code_search`, `web_search` and `ask_user`, which asks you a question instead of guessing.
 
 **Large projects and small context windows.** The agent never loads a whole project:
 
@@ -64,7 +67,7 @@ For best results, ask for one change at a time and restart the agent when the ta
 It is guarded. Shell commands are parsed with a real shell parser ([`mvdan.cc/sh`](https://github.com/mvdan/sh)), so quoting, pipes, `&`, `$(...)`, heredocs and loops are understood rather than pattern-matched. Only commands proven read-only run silently, every file edit asks first, and dangerous commands are blocked. Reading, listing, searching or editing anything outside the directory you started it in also asks first, including through a symlink.
 
 * ➡️ Try: “Read riddle.txt and summarize it”
-* ➡️ Try: “Find where fizzbuzz is defined and add a comment above it”
+* ➡️ Try: “Find where the system prompt is defined and explain it”
 * ➡️ Try: “Search the web for Kathmandu Marriott Hotel”
 
 > This is a guardrail, not a sandbox. An approved command still runs with your full permissions, so read what you approve.
@@ -80,10 +83,10 @@ minicode/
 ├── cmd/minicode/    # The CLI: flags and wiring only
 ├── internal/
 │   ├── ollama/      # Streaming client for Ollama's chat API
-│   ├── tools/       # The seven tools, the registry that validates calls, and the shell guard
+│   ├── tools/       # The eight tools, the registry that validates calls, and the shell guard
 │   └── agent/       # The chat loop, history trimming and the terminal
 ├── learn/           # Workshop programs; see LEARNING.md
-├── example/         # Sample files (fizzbuzz.js)
+├── example/         # Sample files to explore
 ├── riddle.txt       # A text file to explore
 ├── LEARNING.md      # Step-by-step workshop: build the agent yourself
 ├── SPEC.md          # What the agent does, as testable requirements
@@ -152,7 +155,7 @@ devenv shell   # optional: loads Go, make and ripgrep
 devenv test    # runs gofmt, go vet and go test
 ```
 
-**2. Run the agent from source** (from the project root, so sample files like `example/fizzbuzz.js` are found):
+**2. Run the agent from source** (from the project root, so sample files under `example/` are found):
 
 ```bash
 go run ./cmd/minicode -verbose   # -verbose logs each request and tool call to stderr

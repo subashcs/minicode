@@ -244,6 +244,9 @@ func isReadOnly(words []string) bool {
 	}
 
 	for _, a := range args {
+		if name == "file" && compilesMagic(a) {
+			return false
+		}
 		for _, bad := range unsafeArgPrefixes {
 			if strings.HasPrefix(a, bad) {
 				return false
@@ -265,6 +268,15 @@ func isReadOnly(words []string) bool {
 		}
 	}
 	return true
+}
+
+// compilesMagic reports whether an argument makes file(1) write a compiled
+// magic file: -C, also bundled as in -bC, or --compile and its abbreviations.
+func compilesMagic(arg string) bool {
+	if strings.HasPrefix(arg, "--") {
+		return strings.HasPrefix(arg, "--c")
+	}
+	return strings.HasPrefix(arg, "-") && strings.Contains(arg, "C")
 }
 
 // linksOutside reports whether a word, or anything it matches as a glob, leads

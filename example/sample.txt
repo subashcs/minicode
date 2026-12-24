@@ -1,0 +1,3 @@
+Minicode sample file.
+
+Use it to try the workshop tools: read it, search it, or ask the agent to change it.

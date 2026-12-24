@@ -19,7 +19,6 @@ read
 read_verbose
 
 # demo files generated at the project root during the workshop
-/fizzbuzz.js
 example/hotel.md
 example/riddle-answer.txt
 **/node_modules

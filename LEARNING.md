@@ -4,7 +4,7 @@ This repo is also a **hands-on way to learn how coding agents work**. Start from
 
 To install and run the finished agent, see [README.md](README.md).
 
-Each step adds one capability and is runnable on its own. Add `--verbose` to any step to see detailed logs. Run every command from the project root so sample files like `example/fizzbuzz.js` are found.
+Each step adds one capability and is runnable on its own. Add `--verbose` to any step to see detailed logs. Run every command from the project root so sample files under `example` folder are found.
 
 | Step | Program | What it teaches |
 | ---- | ------- | --------------- |
@@ -65,7 +65,7 @@ The model can read files from your computer.
 go run learn/read.go
 ```
 
-* ➡️ Try: “Read example/fizzbuzz.js”
+* ➡️ Try: Reading a file by creating one under example folder
 
 ## 3. Explore Folders
 
@@ -76,7 +76,7 @@ go run learn/list_files.go
 ```
 
 * ➡️ Try: “List all files in this folder”
-* ➡️ Try: “What’s in example/fizzbuzz.js?”
+* ➡️ Try: “What’s in example/sample.txt?”
 
 ## 4. Run Shell Commands
 
@@ -121,8 +121,7 @@ The model can now **modify code** and create files.
 go run learn/edit_tool.go
 ```
 
-* ➡️ Try: “Create a Python hello world script”
-* ➡️ Try: “Add a comment to the top of example/fizzbuzz.js”
+* ➡️ Try: “Create a Python hello world script” / "Update some file with new data" 
 
 ## 6. Search Code
 
@@ -148,7 +147,7 @@ go run learn/tool_chain.go
 
 ## 8. Everything Together
 
-`cmd/minicode` combines all seven tools with the parser-based guard. See [README.md](README.md) to install and run it.
+`cmd/minicode` combines these tools with `repo_map`, `ask_user` and the parser-based guard. See [README.md](README.md) to install and run it.
 
 ---
 

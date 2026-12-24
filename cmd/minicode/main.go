@@ -26,6 +26,7 @@ import (
 	"os/signal"
 	"runtime/debug"
 	"strconv"
+	"time"
 
 	"github.com/subashcs/minicode/internal/agent"
 	"github.com/subashcs/minicode/internal/ollama"
@@ -35,6 +36,10 @@ import (
 const (
 	defaultModel  = "qwen3.5:4b"
 	defaultNumCtx = 16384 // Ollama's own default is small and silently drops early messages
+
+	// defaultTimeout is how long Ollama may send nothing. It is generous
+	// because loading a model and writing a large tool call are both silent.
+	defaultTimeout = 5 * time.Minute
 )
 
 // version is set at release time with -ldflags "-X main.version=v1.2.3".
@@ -51,6 +56,7 @@ func main() {
 func run() error {
 	model := flag.String("model", "", "Ollama model to use (default: $OLLAMA_MODEL or "+defaultModel+")")
 	numCtx := flag.Int("num-ctx", 0, "context window to request from Ollama (default: $OLLAMA_NUM_CTX or "+strconv.Itoa(defaultNumCtx)+")")
+	timeout := flag.Duration("timeout", 0, "stop a request when Ollama sends nothing for this long (default: "+defaultTimeout.String()+")")
 	verbose := flag.Bool("verbose", false, "log requests and tool calls to stderr")
 	showVersion := flag.Bool("version", false, "print the version and exit")
 	flag.Parse()
@@ -60,10 +66,18 @@ func run() error {
 		return nil
 	}
 
+	modelName, modelFrom := pick("-model", *model, "OLLAMA_MODEL", defaultModel)
+	host, hostFrom := pick("", "", "OLLAMA_HOST", ollama.DefaultHost)
+	size, sizeFrom := contextSize(*numCtx)
+	idle, idleFrom := defaultTimeout, "default"
+	if *timeout > 0 {
+		idle, idleFrom = *timeout, "-timeout"
+	}
 	client := &ollama.Client{
-		Host:   ollama.NormalizeHost(os.Getenv("OLLAMA_HOST")),
-		Model:  firstNonEmpty(*model, os.Getenv("OLLAMA_MODEL"), defaultModel),
-		NumCtx: contextSize(*numCtx),
+		Host:        ollama.NormalizeHost(host),
+		Model:       modelName,
+		NumCtx:      size,
+		IdleTimeout: idle,
 	}
 
 	term := agent.NewTerminal(os.Stdin, os.Stdout)
@@ -81,7 +95,11 @@ func run() error {
 	go interruptOnCtrlC(ctx, a)
 
 	warnAboutMissingPrograms()
-	fmt.Printf("Minicode using %s (ctrl-c cancels a running request, or quits when idle)\n", client.Model)
+	fmt.Println("Minicode (ctrl-c cancels a running request, or quits when idle)")
+	fmt.Printf("  model    %s (%s)\n", client.Model, modelFrom)
+	fmt.Printf("  context  %d tokens (%s)\n", client.NumCtx, sizeFrom)
+	fmt.Printf("  ollama   %s (%s)\n", client.Host, hostFrom)
+	fmt.Printf("  timeout  %s without a reply (%s)\n", client.IdleTimeout, idleFrom)
 	return a.Run(ctx)
 }
 
@@ -131,23 +149,25 @@ func warnAboutMissingPrograms() {
 }
 
 // contextSize picks the context window: the flag, then $OLLAMA_NUM_CTX, then
-// the default.
-func contextSize(flagValue int) int {
+// the default. It also says which of those it used.
+func contextSize(flagValue int) (size int, from string) {
 	if flagValue > 0 {
-		return flagValue
+		return flagValue, "-num-ctx"
 	}
 	if n, err := strconv.Atoi(os.Getenv("OLLAMA_NUM_CTX")); err == nil && n > 0 {
-		return n
+		return n, "OLLAMA_NUM_CTX"
 	}
-	return defaultNumCtx
+	return defaultNumCtx, "default"
 }
 
-// firstNonEmpty returns the first argument that is not empty.
-func firstNonEmpty(values ...string) string {
-	for _, v := range values {
-		if v != "" {
-			return v
-		}
+// pick returns the flag's value, then the environment variable's, then the
+// fallback, and says which of those it used.
+func pick(flagName, flagValue, envName, fallback string) (value, from string) {
+	if flagValue != "" {
+		return flagValue, flagName
 	}
-	return ""
+	if v := os.Getenv(envName); v != "" {
+		return v, envName
+	}
+	return fallback, "default"
 }

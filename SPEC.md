@@ -63,7 +63,8 @@ Each one is marked `tested` or `untested`.
 - **CL-1** (tested) WHEN the user sends a non-blank message, the agent SHALL call the model and run the tools it requests until it replies without a tool call.
 - **CL-2** (untested) The agent SHALL call the model at most 25 times per user message.
 - **CL-3** (tested) WHEN a turn fails or is cancelled, the agent SHALL drop that turn from history and keep running. Files already changed stay changed.
-- **CL-4** (tested) WHEN a request fails for a reason other than a client error or an error inside the stream, the agent SHALL retry it once.
+- **CL-7** (tested) WHEN Ollama sends nothing for 5 minutes (`-timeout` changes this), the agent SHALL stop the request without retrying it.
+- **CL-4** (tested) WHEN a request fails for a reason other than a client error, a timeout or an error inside the stream, the agent SHALL retry it once.
 - **CL-5** (untested) WHEN the user presses ctrl-c, the agent SHALL cancel the running turn, or quit if idle.
 - **CL-6** (tested) WHEN a tool is called a third time with identical arguments in one turn, the agent SHALL block it. The count resets only after `edit_file` changes a file, so a denied edit is offered at most twice.
 
@@ -75,7 +76,8 @@ Each one is marked `tested` or `untested`.
 - **TL-4** (tested) `repo_map` SHALL outline source files within about 8 KB, skipping dependency, build and hidden folders.
 - **TL-5** (untested) `code_search` SHALL search with ripgrep, ignoring case by default, and return at most 50 lines.
 - **TL-6** (tested) `edit_file` SHALL replace `old_str` only when it matches exactly once. An empty `old_str` appends, or creates the file.
-- **TL-7** (untested) `bash` SHALL stop a command after 30 seconds.
+- **TL-7** (untested) `bash` SHALL give a command no keyboard input and stop it after 2 minutes.
+- **TL-10** (tested) `ask_user` SHALL show the model's question with any options, and accept an option's number or the user's own words.
 - **TL-8** (tested: parsing only) `web_search` SHALL query DuckDuckGo and return 5 results by default, at most 10.
 - **TL-9** (untested) The agent SHALL cut any successful tool result at 12 KB and say so.
 
@@ -93,6 +95,7 @@ The guard is not a sandbox: an approved command has the user's full permissions.
 ### Context
 
 - **CX-1** (untested) The model and context size SHALL come from the flag, then the environment variable, then the defaults `qwen3.5:4b` and 16384.
+- **CX-4** (tested: model and context only) On startup the agent SHALL print the model, context size, Ollama address and timeout in effect, and where each came from.
 - **CX-2** (tested) Before each model call, the agent SHALL replace tool results of 300 bytes or more, older than the newest 6, with a short note.
 - **CX-3** (tested) Requests SHALL stream, with temperature 0 and thinking off. Temperature is untested.
 

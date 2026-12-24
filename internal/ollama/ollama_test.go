@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestChatStreamsTextAndToolCalls(t *testing.T) {
@@ -81,6 +82,34 @@ func TestChatUnreachableIsRetryable(t *testing.T) {
 	_, err := (&Client{Host: "http://127.0.0.1:1", Model: "m"}).Chat(context.Background(), Request{})
 	if err == nil || !Retryable(err) || !strings.Contains(err.Error(), "ollama serve") {
 		t.Fatalf("err = %v", err)
+	}
+}
+
+func TestChatIdleTimeout(t *testing.T) {
+	tests := map[string]string{
+		"no reply at all":       "",
+		"stalls after starting": `{"message":{"content":"hi"}}` + "\n",
+	}
+	for name, sent := range tests {
+		t.Run(name, func(t *testing.T) {
+			release := make(chan struct{})
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				if sent != "" {
+					fmt.Fprint(w, sent)
+					w.(http.Flusher).Flush()
+				}
+				<-release
+			}))
+			defer srv.Close()
+			defer close(release)
+
+			client := &Client{Host: srv.URL, Model: "m", IdleTimeout: 50 * time.Millisecond}
+			_, err := client.Chat(context.Background(), Request{})
+			var timeout *TimeoutError
+			if !errors.As(err, &timeout) || Retryable(err) {
+				t.Fatalf("err = %v, want a *TimeoutError that is not retried", err)
+			}
+		})
 	}
 }
 

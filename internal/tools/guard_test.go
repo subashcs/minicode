@@ -14,6 +14,7 @@ func TestJudge(t *testing.T) {
 		{"rg TODO src", verdictAllow},
 		{"cat main.go | wc -l", verdictAllow},
 		{"git branch -a", verdictAllow},
+		{"file -b go.mod", verdictAllow},
 
 		// Anything not proven read-only asks.
 		{"mkdir tmp", verdictAsk},
@@ -25,6 +26,9 @@ func TestJudge(t *testing.T) {
 		{"git branch -D old", verdictAsk},
 		{"rg --pre=sh x", verdictAsk},
 		{"find . -delete", verdictAsk},
+		{"file -C -m magic", verdictAsk},
+		{"file -bC", verdictAsk},
+		{"file --compile", verdictAsk},
 		{"echo $(whoami)", verdictAsk},
 		{"sleep 1 &", verdictAsk},
 		{"echo 'unterminated", verdictAsk},

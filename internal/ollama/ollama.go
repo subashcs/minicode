@@ -14,6 +14,7 @@ import (
 	"io"
 	"net/http"
 	"strings"
+	"time"
 )
 
 // DefaultHost is where Ollama listens unless told otherwise.
@@ -86,6 +87,19 @@ type Client struct {
 	Model  string       // e.g. "qwen3.5:4b"
 	NumCtx int          // context window in tokens; 0 lets Ollama choose
 	HTTP   *http.Client // nil means http.DefaultClient
+
+	// IdleTimeout is the longest wait for the next byte of a reply, including
+	// the first, which covers loading the model. 0 means wait forever.
+	IdleTimeout time.Duration
+}
+
+// TimeoutError means Ollama sent nothing for longer than the idle timeout.
+type TimeoutError struct {
+	After time.Duration
+}
+
+func (e *TimeoutError) Error() string {
+	return fmt.Sprintf("ollama sent nothing for %s and the request was stopped; try again or raise -timeout", e.After)
 }
 
 // APIError is an error reported by the Ollama server. Status is the HTTP
@@ -104,8 +118,12 @@ func (e *APIError) Error() string {
 
 // Retryable reports whether trying the same request again might succeed.
 // Network failures and 5xx responses are worth another attempt; client errors
-// (such as "model not found") and in-stream errors are not.
+// (such as "model not found"), in-stream errors and timeouts are not.
 func Retryable(err error) bool {
+	var timeout *TimeoutError
+	if errors.As(err, &timeout) {
+		return false // a stuck model would only make the user wait twice
+	}
 	var apiErr *APIError
 	if errors.As(err, &apiErr) {
 		return apiErr.Status >= 500
@@ -161,8 +179,28 @@ func (c *Client) Chat(ctx context.Context, req Request) (Message, error) {
 		return Message{}, fmt.Errorf("encode request: %w", err)
 	}
 
+	// The timer cancels the request unless the reply keeps arriving.
+	reqCtx, cancel := context.WithCancelCause(ctx)
+	defer cancel(nil)
+	var idle *time.Timer
+	if c.IdleTimeout > 0 {
+		idle = time.AfterFunc(c.IdleTimeout, func() { cancel(&TimeoutError{After: c.IdleTimeout}) })
+		defer idle.Stop()
+	}
+	// stopped explains a failure caused by the timer or by the caller.
+	stopped := func() error {
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		var timeout *TimeoutError
+		if errors.As(context.Cause(reqCtx), &timeout) {
+			return timeout
+		}
+		return nil
+	}
+
 	host := NormalizeHost(c.Host)
-	httpReq, err := http.NewRequestWithContext(ctx, http.MethodPost, host+"/api/chat", bytes.NewReader(body))
+	httpReq, err := http.NewRequestWithContext(reqCtx, http.MethodPost, host+"/api/chat", bytes.NewReader(body))
 	if err != nil {
 		return Message{}, fmt.Errorf("create request: %w", err)
 	}
@@ -174,8 +212,8 @@ func (c *Client) Chat(ctx context.Context, req Request) (Message, error) {
 	}
 	resp, err := httpClient.Do(httpReq)
 	if err != nil {
-		if ctx.Err() != nil {
-			return Message{}, ctx.Err()
+		if cause := stopped(); cause != nil {
+			return Message{}, cause
 		}
 		return Message{}, fmt.Errorf("could not reach ollama at %s (is `ollama serve` running?): %w", host, err)
 	}
@@ -185,11 +223,37 @@ func (c *Client) Chat(ctx context.Context, req Request) (Message, error) {
 		msg, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
 		return Message{}, &APIError{Status: resp.StatusCode, Message: strings.TrimSpace(string(msg))}
 	}
-	return readStream(ctx, resp.Body, req.OnText)
+	var reply io.Reader = resp.Body
+	if idle != nil {
+		reply = &idleReader{r: resp.Body, timer: idle, timeout: c.IdleTimeout}
+	}
+	msg, err := readStream(reply, req.OnText)
+	if err != nil {
+		if cause := stopped(); cause != nil {
+			return Message{}, cause
+		}
+		return Message{}, err
+	}
+	return msg, nil
+}
+
+// idleReader restarts the idle timer each time data arrives.
+type idleReader struct {
+	r       io.Reader
+	timer   *time.Timer
+	timeout time.Duration
+}
+
+func (r *idleReader) Read(p []byte) (int, error) {
+	n, err := r.r.Read(p)
+	if n > 0 {
+		r.timer.Reset(r.timeout)
+	}
+	return n, err
 }
 
 // readStream reads the newline-delimited JSON stream into one message.
-func readStream(ctx context.Context, body io.Reader, onText func(string)) (Message, error) {
+func readStream(body io.Reader, onText func(string)) (Message, error) {
 	reply := Message{Role: RoleAssistant}
 	var text strings.Builder
 
@@ -201,9 +265,6 @@ func readStream(ctx context.Context, body io.Reader, onText func(string)) (Messa
 			break
 		}
 		if err != nil {
-			if ctx.Err() != nil {
-				return Message{}, ctx.Err()
-			}
 			return Message{}, fmt.Errorf("decode response: %w", err)
 		}
 		if chunk.Error != "" {
